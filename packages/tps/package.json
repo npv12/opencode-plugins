@@ -7,7 +7,7 @@
     "./tui": "./index.tsx"
   },
   "files": [
-    "index.ts",
+    "index.tsx",
     "README.md"
   ],
   "scripts": {
