@@ -1,19 +1,17 @@
 {
   "name": "@npv12/opencode-tps",
-  "version": "0.3.0",
-  "description": "OpenCode TUI plugin for viewing LLM Tokens Per Second (TPS) rates",
+  "version": "1.0.0",
+  "description": "OpenCode V2 TUI plugin for viewing LLM Tokens Per Second (TPS) rates",
   "type": "module",
   "exports": {
-    "./tui": "./dist/tui.tsx"
+    "./tui": "./index.tsx"
   },
   "files": [
-    "dist",
+    "index.ts",
     "README.md"
   ],
   "scripts": {
-    "build": "rm -rf dist && mkdir -p dist && cp index.ts dist/tui.tsx",
-    "pack:dry": "npm pack --dry-run",
-    "prepublishOnly": "npm run build"
+    "pack:dry": "npm pack --dry-run"
   },
   "keywords": [
     "opencode",
@@ -33,12 +31,12 @@
     "access": "public"
   },
   "engines": {
-    "opencode": ">=1.17.16"
+    "opencode": ">=0.0.0-beta-17963"
   },
   "dependencies": {
-    "@opencode-ai/plugin": "^1.17.16",
-    "@opentui/core": "^0.4.3",
-    "@opentui/solid": "^0.4.3",
-    "solid-js": "^1.9.14"
+    "@opencode-ai/plugin": "0.0.0-beta-17963",
+    "@opentui/core": "0.5.7",
+    "@opentui/solid": "0.5.7",
+    "solid-js": "1.9.14"
   }
 }
