@@ -1,6 +1,6 @@
 {
   "name": "@npv12/opencode-tps",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "OpenCode V2 TUI plugin for viewing LLM Tokens Per Second (TPS) rates",
   "type": "module",
   "exports": {
