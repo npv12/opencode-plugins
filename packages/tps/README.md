@@ -1,13 +1,17 @@
 # @npv12/opencode-tps
 
-OpenCode TUI plugin that displays live TPS (tokens per second), average TPS, and average TTFT (time to first token) in the session prompt.
+OpenCode V2 TUI plugin showing live TPS (tokens per second) and average TTFT
+(time to first token) in the session prompt.
+
+```text
+42.5 TPS . 1.2s TTFT
+```
 
 ## Features
 
-- Live streaming TPS display in the session prompt
-- Average TPS across the session
-- Average time to first token (TTFT)
-- Updates in real-time as tokens stream
+- Live streaming TPS
+- Average TTFT across the session
+- Updates in real time as tokens stream
 
 ## Installation
 
@@ -27,7 +31,15 @@ Or add to your `opencode.json`:
 
 ## Attribution
 
-This plugin is adapted from [Tarquinen's oc-tps plugin](https://github.com/Tarquinen/oc-tps) repository.
+Adapted from [Tarquinen's oc-tps plugin](https://github.com/Tarquinen/oc-tps).
+
+## Development
+
+```sh
+bun install
+bun run check
+bun run build
+```
 
 ## License
 
