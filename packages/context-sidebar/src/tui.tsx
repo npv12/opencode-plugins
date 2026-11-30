@@ -20,10 +20,6 @@ function formatTokens(value: number): string {
   return compact.format(Math.max(0, Math.round(safeNumber(value))));
 }
 
-function formatMoney(value: number): string {
-  return `$${safeNumber(value).toFixed(2)}`;
-}
-
 function mix(from: RGBA, to: RGBA, t: number): RGBA {
   return RGBA.fromValues(from.r + (to.r - from.r) * t, from.g + (to.g - from.g) * t, from.b + (to.b - from.b) * t, 1);
 }
@@ -48,7 +44,6 @@ function View(props: { context: Plugin.Context; sessionID: string }) {
   const sessionMessages = createMemo(() => props.context.data.session.message.list(props.sessionID));
   const historicalMessages = createMemo(() => sessionMessageCache.get(props.sessionID, sessionMessages()));
   const session = createMemo(() => props.context.data.session.get(props.sessionID));
-  const cost = createMemo(() => props.context.data.session.cost(props.sessionID));
   const models = createMemo(() => props.context.data.location.model.list(session()?.location));
   const theme = () => props.context.theme;
 
@@ -87,7 +82,7 @@ function View(props: { context: Plugin.Context; sessionID: string }) {
   });
 
   return (
-    <Show when={usage() || cost() > 0}>
+    <Show when={usage()}>
       <box>
         <box flexDirection="row" justifyContent="space-between">
           <text fg={theme().text.base} attributes={TextAttributes.BOLD}>
@@ -109,7 +104,6 @@ function View(props: { context: Plugin.Context; sessionID: string }) {
         </box>
         <Row label="Tokens" value={tokensText()} fg={theme().text.base} muted={theme().text.muted} />
         <Row label="Cache hit" value={cacheText()} fg={theme().text.base} muted={theme().text.muted} />
-        <Row label="Cost" value={formatMoney(cost())} fg={theme().text.base} muted={theme().text.muted} />
       </box>
     </Show>
   );

@@ -1,6 +1,6 @@
 # @npv12/opencode-context-sidebar
 
-OpenCode **V2** TUI sidebar plugin that displays context window usage, token counts, and session cost as a progress bar.
+OpenCode **V2** TUI sidebar plugin that displays context window usage and token counts as a progress bar.
 
 Rendered as the first element of the sidebar at all times — the plugin prepends to `sidebar.content`, so it sits above every section the host appends.
 
@@ -8,7 +8,7 @@ Rendered as the first element of the sidebar at all times — the plugin prepend
 
 - Full-width segmented progress bar with the usage percentage in the section header
 - Segments shade from success to warning to error along the bar, so a fuller bar reaches warmer colors
-- Labeled rows for tokens used / context window, cache hit rate, and session cost
+- Labeled rows for tokens used / context window and cache hit rate
 - Mirrors the host's context math: last assistant step after the most recent compaction, respecting reverts
 - Updates in real-time via the reactive V2 data layer
 
