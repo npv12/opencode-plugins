@@ -6,9 +6,9 @@ Rendered as the first element of the sidebar at all times — the plugin prepend
 
 ## Features
 
-- Visual progress bar showing context window usage percentage
-- Color-coded bar (success → warning → error as usage increases)
-- Displays token count, context window limit, and session cost
+- Full-width segmented progress bar with the usage percentage in the section header
+- Segments shade from success to warning to error along the bar, so a fuller bar reaches warmer colors
+- Labeled rows for tokens used / context window, cache hit rate, and session cost
 - Mirrors the host's context math: last assistant step after the most recent compaction, respecting reverts
 - Updates in real-time via the reactive V2 data layer
 
