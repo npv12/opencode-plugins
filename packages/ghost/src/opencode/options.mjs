@@ -37,7 +37,7 @@ function modelReference(selection) {
 }
 
 export function predictionModel(context) {
-  const configured = context.options.predictionModel;
+  const configured = context.options.model;
   if (configured != null) return modelReference(configured);
   const selected = context.ui.model.current();
   if (!selected) return undefined;

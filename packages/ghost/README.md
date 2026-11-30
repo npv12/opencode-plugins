@@ -94,7 +94,7 @@ Use an object instead of the plugin string in `cli.json` to customize completion
     "typingDebounceMs": 500,
     "cooldownMs": 1500,
     "timeoutMs": 7000,
-    "predictionModel": "openai/gpt-5.2#low"
+    "model": "openai/gpt-5.2#low"
   }
 }
 ```
@@ -105,7 +105,7 @@ Use an object instead of the plugin string in `cli.json` to customize completion
 | `typingDebounceMs` | `500` | 100-5000 ms |
 | `cooldownMs` | `1500` | 0-10000 ms |
 | `timeoutMs` | `7000` | 1000-15000 ms |
-| `predictionModel` | Current prompt model | OpenCode `provider/model#variant` selector |
+| `model` | Current prompt model | OpenCode `provider/model#variant` selector |
 
 For slower providers, set `timeoutMs` to `15000`. Completion status shows the
 configured timeout and a sanitized English error when a request fails. Increasing
@@ -114,7 +114,7 @@ the timeout changes client waiting only; provider-side cancellation is not guara
 Set `automatic: false` for manual-only requests. The model above is an example;
 use a provider, model and variant available in your OpenCode `/models` catalog.
 As in [OpenCode model selection](https://opencode.ai/v2/docs/models), the model ID
-may contain `/`, and `#variant` is optional. The `predictionModel` value can also
+may contain `/`, and `#variant` is optional. The `model` value can also
 use OpenCode's expanded form:
 
 ```json
@@ -125,7 +125,7 @@ use OpenCode's expanded form:
 }
 ```
 
-Without `predictionModel` (or with `null`), completion follows the prompt's model
+Without `model` (or with `null`), completion follows the prompt's model
 and uses an available `minimal` or `low` variant. An explicit selector uses only
 its own variant, or the model default if omitted; it never switches the main
 session model. Providers and credentials stay in OpenCode's configuration.

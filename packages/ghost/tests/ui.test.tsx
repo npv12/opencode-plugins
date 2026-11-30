@@ -287,8 +287,8 @@ test.each([
     'other/vendor/small#low',
     { providerID: 'other', model: 'vendor/small', variant: 'low' },
     { providerID: 'other', id: 'vendor/small', variant: 'low' },
-])('explicit prediction selector reaches generate.text without switching the session model: %j', async (predictionModel) => {
-    const f = await fixture('dark', { predictionModel });
+])('explicit prediction selector reaches generate.text without switching the session model: %j', async (selector) => {
+    const f = await fixture('dark', { model: selector });
     try {
         f.editor.insertText('Check');
         await f.ui.renderOnce();
@@ -302,7 +302,7 @@ test.each([
 });
 
 test('an invalid explicit model blocks prediction instead of using the session model', async () => {
-    const f = await fixture('dark', { predictionModel: 'invalid-selector' });
+    const f = await fixture('dark', { model: 'invalid-selector' });
     try {
         f.editor.insertText('Check');
         await f.ui.renderOnce();

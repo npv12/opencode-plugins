@@ -25,8 +25,8 @@ test('prediction model prefers minimal then low without changing the selected va
 
 test('explicit prediction model is used as-is; incomplete configuration does not fall back', () => {
   const model = { providerID: 'other', id: 'small', variant: 'custom' };
-  assert.deepEqual(predictionModel(context({ predictionModel: model })), model);
-  assert.equal(predictionModel(context({ predictionModel: { providerID: 'other' } })), undefined);
+  assert.deepEqual(predictionModel(context({ model: model })), model);
+  assert.equal(predictionModel(context({ model: { providerID: 'other' } })), undefined);
   const host = context();
   host.ui.model.current = () => undefined;
   assert.equal(predictionModel(host), undefined);
@@ -39,7 +39,7 @@ test('OpenCode string selectors support variants and nested model IDs', () => {
     ['openrouter/anthropic/claude-sonnet-4.5#high', { providerID: 'openrouter', id: 'anthropic/claude-sonnet-4.5', variant: 'high' }],
     ['vllm/Qwen/Qwen3-Coder-30B-A3B-Instruct', { providerID: 'vllm', id: 'Qwen/Qwen3-Coder-30B-A3B-Instruct', variant: undefined }],
   ]) {
-    const host = context({ predictionModel: selector });
+    const host = context({ model: selector });
     assert.deepEqual(predictionModel(host), expected);
     assert.equal(host.selected.variant, 'high');
   }
@@ -50,11 +50,11 @@ test('OpenCode expanded selectors use model, while legacy id stays supported', (
     { providerID: 'openai', model: 'gpt-5.2', variant: 'low' },
     { providerID: 'openai', id: 'gpt-5.2', variant: 'low' },
   ]) {
-    assert.deepEqual(predictionModel(context({ predictionModel: selector })), {
+    assert.deepEqual(predictionModel(context({ model: selector })), {
       providerID: 'openai', id: 'gpt-5.2', variant: 'low',
     });
   }
-  assert.deepEqual(predictionModel(context({ predictionModel: { providerID: 'test', model: 'native', id: 'legacy' } })), {
+  assert.deepEqual(predictionModel(context({ model: { providerID: 'test', model: 'native', id: 'legacy' } })), {
     providerID: 'test', id: 'native', variant: undefined,
   });
 });
@@ -68,16 +68,16 @@ test('malformed explicit selectors never silently switch to the session model', 
     { providerID: 'test', model: 'model', variant: null }, { providerID: 'test', model: 'model', variant: 'low#extra' },
     { providerID: 'test', model: '', id: 'legacy' }, { providerID: 'test', id: true },
   ]) {
-    assert.equal(predictionModel(context({ predictionModel: selector })), undefined, JSON.stringify(selector));
+    assert.equal(predictionModel(context({ model: selector })), undefined, JSON.stringify(selector));
   }
 });
 
 test('unset model uses session defaults; explicit models do not borrow session variants', () => {
-  assert.deepEqual(predictionModel(context({ predictionModel: null })), predictionModel(context()));
-  assert.deepEqual(predictionModel(context({ predictionModel: { providerID: 'other', model: 'small' } })), {
+  assert.deepEqual(predictionModel(context({ model: null })), predictionModel(context()));
+  assert.deepEqual(predictionModel(context({ model: { providerID: 'other', model: 'small' } })), {
     providerID: 'other', id: 'small', variant: undefined,
   });
-  const host = context({ predictionModel: 'other/small#low' });
+  const host = context({ model: 'other/small#low' });
   host.ui.model.current = () => undefined;
   assert.deepEqual(predictionModel(host), { providerID: 'other', id: 'small', variant: 'low' });
 });
