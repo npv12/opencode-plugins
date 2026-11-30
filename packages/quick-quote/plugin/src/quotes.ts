@@ -63,3 +63,23 @@ export function filterParagraphs(items: readonly string[], query: string): strin
 export function blockquote(text: string) {
   return text.split("\n").map((line) => line ? `> ${line}` : ">").join("\n")
 }
+
+export const DEFAULT_MAX_QUOTE_CHARS = 500;
+
+export function readMaxQuoteChars(options: Record<string, unknown>): number {
+  const value = options.maxQuoteChars;
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : DEFAULT_MAX_QUOTE_CHARS;
+}
+
+/** Keep a quote short without cutting inside a word when one is available. */
+export function truncateParagraph(text: string, maxChars: number): string {
+  if (maxChars <= 0 || text.length <= maxChars) return text;
+  if (maxChars <= 3) return "...";
+  const limit = maxChars - 3;
+  const head = text.slice(0, limit);
+  const wordBreak = head.search(/\s+\S*$/);
+  const cut = (wordBreak > 0 ? head.slice(0, wordBreak) : head).trimEnd();
+  return `${cut || head.trimEnd()}...`;
+}

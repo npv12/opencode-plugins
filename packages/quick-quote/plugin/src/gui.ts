@@ -1,8 +1,9 @@
 import { Command, Plugin } from "@opencode/plugin/gui"
-import { filterParagraphs, latestReplies, paragraphs } from "./quotes.js"
+import { filterParagraphs, latestReplies, paragraphs, readMaxQuoteChars, truncateParagraph } from "./quotes.js"
 
 export default Plugin.define({
   setup(ctx) {
+    const maxQuoteChars = readMaxQuoteChars(ctx.options ?? {})
     async function quote(query: string) {
       const session = ctx.sessions.current()
       const composer = ctx.screen.current()?.composer
@@ -27,7 +28,7 @@ export default Plugin.define({
       const paragraph = await ctx.dialogs.select({
         title: "Quote",
         placeholder: "Search paragraphs in the last reply",
-        options: matches.map((text) => ({ title: text.replace(/\s+/g, " ").trim(), value: text })),
+        options: matches.map((text) => ({ title: truncateParagraph(text, maxQuoteChars).replace(/\s+/g, " ").trim(), value: text })),
       })
       // The composer follows the route, so drop the quote if the user moved to another session.
       if (paragraph === undefined || ctx.sessions.current()?.key !== session.key) return
@@ -35,7 +36,7 @@ export default Plugin.define({
       composer.attach({
         type: "quote",
         commentID,
-        text: paragraph,
+        text: truncateParagraph(paragraph, maxQuoteChars),
         source: { label: "Reply", icon: "outline-quote", subject: "the assistant's reply" },
       })
       composer.focus(commentID)

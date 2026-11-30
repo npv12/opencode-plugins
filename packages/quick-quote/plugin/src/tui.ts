@@ -8,7 +8,7 @@ import {
   type Renderable,
 } from "@opentui/core"
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js"
-import { blockquote, filterParagraphs, latestReplies, paragraphs, quoteTrigger } from "./quotes.js"
+import { blockquote, filterParagraphs, latestReplies, paragraphs, quoteTrigger, readMaxQuoteChars, truncateParagraph } from "./quotes.js"
 
 type Prompt = { readonly sessionID?: string; readonly mode: "normal" | "shell" }
 
@@ -21,6 +21,7 @@ function findEditor(node: Renderable): EditBufferRenderable | undefined {
 }
 
 function mount(ctx: Plugin.Context, prompt: Prompt) {
+  const maxQuoteChars = readMaxQuoteChars(ctx.options ?? {})
   // A zero-size slot marker locates this prompt's editor without capturing a
   // dialog's input or another session's composer when focus changes.
   const marker = new BoxRenderable(ctx.renderer, { width: 0, height: 0, position: "absolute" })
@@ -159,7 +160,7 @@ function mount(ctx: Plugin.Context, prompt: Prompt) {
       // Keep the existing >: deleting an entire line can also remove its
       // line-start marker in OpenTUI's edit buffer, collapsing a preceding blank.
       editor.deleteRange(row, 1, row, col)
-      editor.insertText(blockquote(paragraph).slice(1) + "\n")
+      editor.insertText(blockquote(truncateParagraph(paragraph, maxQuoteChars)).slice(1) + "\n")
     } finally {
       editing = false
     }
@@ -256,7 +257,7 @@ function mount(ctx: Plugin.Context, prompt: Prompt) {
 }
 
 export default Plugin.define({
-  id: "opencode-quick-quote",
+  id: "npv12.opencode-quick-quote",
   setup(ctx) {
     return ctx.ui.slot({ append: "prompt.footer", render: (prompt) => mount(ctx, prompt) })
   },

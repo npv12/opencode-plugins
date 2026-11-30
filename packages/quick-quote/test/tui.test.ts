@@ -1,22 +1,19 @@
 import { afterEach, expect, test } from "bun:test"
 import { createEffect, createRoot } from "solid-js"
-import { dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 import { BoxRenderable, RGBA, TextareaRenderable } from "@opentui/core"
 import { createTestRenderer } from "@opentui/core/testing"
-import { Host } from "@opencode/plugin/host"
 import type { Plugin } from "@opencode/plugin/tui"
 import type { KeymapLayer, SlotClaim } from "@opencode/plugin/tui/context"
-import quickQuote from "opencode-quick-quote/tui"
+import quickQuote from "@npv12/opencode-quick-quote/tui"
 
 const cleanup: Array<() => void> = []
 afterEach(() => { while (cleanup.length) cleanup.pop()!() })
 
-test("loads through a local directory as well as npm exports", async () => {
-  const directory = dirname(dirname(fileURLToPath(import.meta.resolve("opencode-quick-quote/tui"))))
-  const { tui } = Host.resolve({ directory })
-  if (!tui) throw new Error("Missing local TUI entrypoint")
-  expect(await Host.load(tui)).toHaveProperty("default", quickQuote)
+test("exports the namespaced TUI entry", async () => {
+  expect(quickQuote.id).toBe("npv12.opencode-quick-quote")
+  const entry = fileURLToPath(new URL("../dist/tui.js", import.meta.url))
+  expect(await import(entry)).toHaveProperty("default", quickQuote)
 })
 
 const theme = {
@@ -64,7 +61,7 @@ async function harness(top = 15) {
       ] },
       { type: "assistant", content: [{ type: "tool", text: "Tool output." }] },
       { type: "synthetic", text: "Shell finished: gh pr checks --watch" },
-      { type: "assistant", content: [{ type: "text", text: "Console CI passed too." }] },
+      { type: "assistant", content: [{ type: "text", text: `Console CI passed too.\n\n${"Long ".repeat(200)}END` }] },
     ] } } },
     ui: {
       slot: (claim: SlotClaim<"prompt.footer">) => { slot = claim; return () => dispose() },
@@ -115,8 +112,18 @@ test("filters inline without editing the draft; inserts full quotes repeatedly",
   expect(h.input.plainText).toEndWith("\n> Console CI passed too.\n")
 })
 
-test("arrow selection chooses a paragraph without inserting a preview", async () => {
+test("truncates a long paragraph when inserting the quote", async () => {
   const h = await harness()
+  await h.type(">Long")
+  expect(h.visible()).toBe(true)
+  h.run("insert")
+  await h.flush()
+  expect(h.input.plainText).toContain("> Long Long")
+  expect(h.input.plainText).toMatch(/\.\.\.\n$/)
+  expect(h.input.plainText).not.toContain("END")
+})
+
+test("arrow selection chooses a paragraph without inserting a preview", async () => {  const h = await harness()
   await h.type(">")
   const frame = h.captureCharFrame()
   expect(frame).toContain("Call her on Saturday.")

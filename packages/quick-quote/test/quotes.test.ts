@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-const { blockquote, filterParagraphs, paragraphs, quoteTrigger } = await import(
-  new URL("./quotes.js", import.meta.resolve("opencode-quick-quote/tui")).href
+const { blockquote, filterParagraphs, paragraphs, quoteTrigger, truncateParagraph, readMaxQuoteChars } = await import(
+  new URL("./quotes.js", import.meta.resolve("@npv12/opencode-quick-quote/tui")).href
 ) as typeof import("../dist/quotes.js")
 
 describe("paragraphs", () => {
@@ -53,4 +53,35 @@ test("matches diacritic letters with plain ASCII search, both ways", () => {
   expect(filterParagraphs(items, "na")).toEqual(items)
   expect(filterParagraphs(items, "žiadny")).toEqual([items[1]])
   expect(filterParagraphs([items[0]], "cé")).toEqual([items[0]])
+})
+
+describe("truncateParagraph", () => {
+  test("leaves short quotes intact", () => {
+    expect(truncateParagraph("A short paragraph.", 500)).toBe("A short paragraph.")
+  })
+
+  test("cuts long quotes at a word boundary and appends ...", () => {
+    const text = "word ".repeat(200)
+    const result = truncateParagraph(text, 50)
+    expect(result.length).toBeLessThanOrEqual(50)
+    expect(result.endsWith("...")).toBe(true)
+    expect(text.startsWith(result.slice(0, -3))).toBe(true)
+  })
+
+  test("hard-cuts when no word boundary fits", () => {
+    expect(truncateParagraph("x".repeat(100), 10)).toBe("xxxxxxx...")
+  })
+
+  test("handles multiline quotes and tiny limits", () => {
+    expect(truncateParagraph("line one\nline two\nline three", 15)).toBe("line one...")
+    expect(truncateParagraph("hello", 2)).toBe("...")
+  })
+})
+
+test("maxQuoteChars accepts positive finite numbers and defaults otherwise", () => {
+  expect(readMaxQuoteChars({})).toBe(500)
+  expect(readMaxQuoteChars({ maxQuoteChars: 12.9 })).toBe(12)
+  for (const value of [0, -1, NaN, Infinity, "20", null]) {
+    expect(readMaxQuoteChars({ maxQuoteChars: value })).toBe(500)
+  }
 })

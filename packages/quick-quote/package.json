@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "opencode-quick-quote",
-  "version": "0.3.1",
-  "description": "Quote paragraphs from the last assistant reply with inline autocomplete.",
+  "name": "@npv12/opencode-quick-quote",
+  "version": "0.1.0",
+  "description": "Quote paragraphs from the last assistant reply with inline autocomplete, truncated to a configurable length.",
   "type": "module",
   "exports": {
     "./tui": {
@@ -22,6 +22,7 @@
     "build": "tsc -p tsconfig.build.json && vite build",
     "typecheck": "tsc --noEmit",
     "test": "bun --conditions=browser test",
+    "check": "bun run build && bun run test && bun run typecheck",
     "smoke": "bun -e \"import('./dist/tui.js').then((m) => { if (!m.default?.id || typeof m.default.setup !== 'function') throw new Error('missing V2 CLI plugin export') })\" && bun --conditions=import -e \"if (typeof require('./dist/gui-experimental.cjs').default?.setup !== 'function') throw new Error('missing GUI plugin export')\"",
     "pack:dry-run": "bun pm pack --dry-run",
     "prepack": "bun run build && bun run smoke",
@@ -38,16 +39,21 @@
     "ai"
   ],
   "author": "vimtor",
+  "contributors": [
+    {
+      "name": "npv12",
+      "url": "https://github.com/npv12"
+    }
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/vimtor/opencode-plugins.git",
-    "directory": "packages/opencode-quick-quote"
+    "url": "git+https://github.com/npv12/opencode-quick-quote.git"
   },
   "bugs": {
-    "url": "https://github.com/vimtor/opencode-plugins/issues"
+    "url": "https://github.com/npv12/opencode-quick-quote/issues"
   },
-  "homepage": "https://github.com/vimtor/opencode-plugins/tree/main/packages/opencode-quick-quote#readme",
+  "homepage": "https://github.com/npv12/opencode-quick-quote#readme",
   "publishConfig": {
     "access": "public",
     "provenance": true
@@ -63,6 +69,7 @@
   "devDependencies": {
     "@opencode/theme": "2.0.28",
     "@opentui/core": "0.5.17",
+    "@types/bun": "^1.4.0",
     "typescript": "^5.9.3",
     "vite": "^8.3.5",
     "vite-plugin-solid": "^2.11.14"

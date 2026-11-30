@@ -1,16 +1,12 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
-import { dirname } from "node:path"
 import { fileURLToPath } from "node:url"
-import { Host } from "@opencode/plugin/host"
 import type { Command, ComposerQuote, Plugin, SelectOptions, SetupContext, ToastOptions } from "@opencode/plugin/gui"
 import { createRoot } from "solid-js"
 
 // Evaluates the bundle as the desktop app does: CommonJS text with the app's own modules.
 async function load() {
-  const directory = dirname(dirname(fileURLToPath(import.meta.resolve("opencode-quick-quote/tui"))))
-  const { gui } = Host.resolve({ directory })
-  if (!gui) throw new Error("Missing GUI entrypoint")
+  const gui = fileURLToPath(import.meta.resolve("@npv12/opencode-quick-quote/gui-experimental"))
   const provided: Record<string, unknown> = {
     "solid-js": await import("solid-js"),
     "@opencode/plugin/gui": await import("@opencode/plugin/gui"),
@@ -20,7 +16,7 @@ async function load() {
     if (id in provided) return provided[id]
     throw new Error(`The app does not provide ${id}`)
   }
-  new Function("module", "exports", "require", readFileSync(fileURLToPath(gui), "utf8"))(module, module.exports, require)
+  new Function("module", "exports", "require", readFileSync(gui, "utf8"))(module, module.exports, require)
   if (!module.exports.default?.setup) throw new Error("Missing GUI setup")
   return module.exports.default.setup
 }
@@ -37,7 +33,7 @@ const conversation = [
   reply("Then run the tests."),
 ]
 
-function mount(input: { messages?: unknown[]; pick?: (options: SelectOptions<string>) => string | undefined; quotable?: boolean } = {}) {
+function mount(input: { messages?: unknown[]; pick?: (options: SelectOptions<string>) => string | undefined; quotable?: boolean; options?: Record<string, unknown> } = {}) {
   const commands: Command[] = []
   const toasts: ToastOptions[] = []
   const dialogs: SelectOptions<string>[] = []
@@ -51,7 +47,7 @@ function mount(input: { messages?: unknown[]; pick?: (options: SelectOptions<str
     focus: (commentID?: string) => focused.push(commentID),
   }
   const ctx = {
-    options: {},
+    options: input.options ?? {},
     add: (_registry: unknown, item: Command) => commands.push(item),
     sessions: { current: () => state.session && { ...state.session, id: "ses_a", server: { data } } },
     screen: { current: () => (state.session ? { composer } : undefined) },
@@ -108,6 +104,21 @@ test("explains when there is nothing to quote", async () => {
   await shell.run()
   expect(shell.toasts).toEqual([{ title: "This prompt can't take quotes." }])
   expect([empty, unmatched, shell].flatMap((mounted) => mounted.dialogs)).toEqual([])
+})
+
+test("truncates long quotes and their dialog titles", async () => {
+  const text = `${"word ".repeat(200)}END`
+  const { run, dialogs, attached } = mount({
+    messages: [reply(text)],
+    pick: (options) => options.options[0]!.value,
+    options: { maxQuoteChars: 60 },
+  })
+  await run()
+  expect(dialogs[0]!.options[0]!.title.length).toBeLessThanOrEqual(60)
+  expect(dialogs[0]!.options[0]!.title.endsWith("...")).toBe(true)
+  expect(attached[0]!.text.length).toBeLessThanOrEqual(60)
+  expect(attached[0]!.text.endsWith("...")).toBe(true)
+  expect(attached[0]!.text).not.toContain("END")
 })
 
 test("attaches nothing when the dialog is dismissed or the session changed", async () => {
