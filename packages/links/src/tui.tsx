@@ -13,6 +13,9 @@ type CachedMessage = {
   time?: { created?: number };
   text?: string;
   summary?: string;
+  skill?: string;
+  name?: string;
+  skills?: Array<{ id?: string; name?: string }>;
   content?: Array<{
     type: string;
     text?: string;
@@ -22,6 +25,8 @@ type CachedMessage = {
 };
 
 export type LinkKind = "github" | "jira" | "linear" | "notion";
+
+export type GroupKind = LinkKind | "skill";
 
 export type LinkStatus = "merged" | "open" | "closed" | "draft" | "not-planned";
 
@@ -37,7 +42,8 @@ export type ExtractedLink = {
 
 const LINK_KINDS: readonly LinkKind[] = ["github", "jira", "linear", "notion"];
 
-const LINK_STYLE: Record<LinkKind, { color: string }> = {
+const GROUP_STYLE: Record<GroupKind, { color: string }> = {
+  skill: { color: "#f9e2af" },
   github: { color: "#a6e3a1" },
   jira: { color: "#89b4fa" },
   linear: { color: "#b4befe" },
@@ -51,6 +57,13 @@ export const LINK_ICON: Record<LinkKind, string> = {
   notion: "\uE848",
 };
 
+export const GROUP_ICON: Record<GroupKind, string> = {
+  skill: "\uF0EB",
+  ...LINK_ICON,
+};
+
+export type InvokedSkill = { id: string; name: string };
+
 const STATUS_STYLE: Record<LinkStatus, { glyph: string; color: string }> = {
   merged: { glyph: "✓", color: "#cba6f7" },
   open: { glyph: "●", color: "#a6e3a1" },
@@ -60,6 +73,7 @@ const STATUS_STYLE: Record<LinkStatus, { glyph: string; color: string }> = {
 };
 
 function linkChunks(message: CachedMessage): string[] {
+  if (message.type !== "user" && message.type !== "assistant") return [];
   const chunks: string[] = [];
   if (message.text) chunks.push(message.text);
   for (const part of message.content ?? []) {
@@ -140,8 +154,9 @@ function githubMeta(url: URL): Pick<ExtractedLink, "repo" | "id"> {
 }
 
 /**
- * Every GitHub, Jira, Linear, and Notion URL mentioned in visible message
- * text, newest first. Tool calls, summaries, and reasoning are not scanned.
+ * Every GitHub, Jira, Linear, and Notion URL mentioned in visible user or
+ * assistant text, newest first. Tool calls, skill content, summaries, and
+ * reasoning are not scanned.
  */
 export function extractLinks(messages: readonly CachedMessage[]): Record<LinkKind, ExtractedLink[]> {
   const groups: Record<LinkKind, ExtractedLink[]> = { github: [], jira: [], linear: [], notion: [] };
@@ -173,6 +188,45 @@ export function extractLinks(messages: readonly CachedMessage[]): Record<LinkKin
     }
   }
   return groups;
+}
+
+/**
+ * Skills invoked in the session, newest first, from both paths: a `@skill`
+ * mention arrives as a skill message or a user attachment, while an agent's own
+ * skill tool call arrives as a tool part whose input names the skill.
+ */
+export function extractSkills(messages: readonly CachedMessage[]): InvokedSkill[] {
+  const skills: InvokedSkill[] = [];
+  const seen = new Set<string>();
+  const add = (id: string | undefined, name: string | undefined) => {
+    const key = id?.trim() || name?.trim();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    skills.push({ id: key, name: name?.trim() || key });
+  };
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (!message) continue;
+    if (message.type === "skill") {
+      add(message.skill, message.name);
+      continue;
+    }
+    if (message.type === "user") {
+      for (const skill of message.skills ?? []) add(skill.id, skill.name);
+      continue;
+    }
+    const parts = message.content ?? [];
+    for (let part = parts.length - 1; part >= 0; part--) {
+      const value = parts[part];
+      if (!value || value.type !== "tool" || value.name !== "skill") continue;
+      const input = value.state?.input;
+      if (input === null || typeof input !== "object") continue;
+      const id = "id" in input && typeof input.id === "string" ? input.id : undefined;
+      const name = "name" in input && typeof input.name === "string" ? input.name : undefined;
+      add(id ?? name, name);
+    }
+  }
+  return skills;
 }
 
 export function visibleLinks<T>(links: readonly T[], expanded: boolean): readonly T[] {
@@ -249,29 +303,44 @@ function githubInfo(url: string) {
   return pending;
 }
 
-function openExternal(url: string) {
+/** Skills resolve to files on disk, URLs, or internal `skill://` registry URIs. */
+function openablePath(path: string | undefined) {
+  return path !== undefined && /^(?:\/|~\/|[A-Za-z]:[\\/]|file:|https?:)/.test(path);
+}
+
+function openTarget(target: string) {
   const [command, args] = process.platform === "darwin"
-    ? ["open", [url]]
+    ? ["open", [target]]
     : process.platform === "win32"
-      ? ["cmd", ["/c", "start", "", url]]
-      : ["xdg-open", [url]];
+      ? ["cmd", ["/c", "start", "", target]]
+      : ["xdg-open", [target]];
   try {
     spawn(command, args, { detached: true, stdio: "ignore" }).unref();
   } catch {}
 }
 
 function Links(props: { context: Plugin.Context; sessionID: string }) {
-  const groups = createMemo(() => {
-    const messages = props.context.data.session.message.list(props.sessionID) as unknown as CachedMessage[];
-    return extractLinks(messages.slice().sort((a, b) => (a.time?.created ?? 0) - (b.time?.created ?? 0)));
+  const messages = createMemo(() => {
+    const cached = props.context.data.session.message.list(props.sessionID) as unknown as CachedMessage[];
+    return cached.slice().sort((a, b) => (a.time?.created ?? 0) - (b.time?.created ?? 0));
   });
-  const services = createMemo(() => LINK_KINDS.filter((kind) => groups()[kind].length > 0));
-  const [active, setActive] = createSignal<LinkKind>("github");
-  const current = createMemo<LinkKind | undefined>(() => {
+  const groups = createMemo(() => extractLinks(messages()));
+  const skills = createMemo(() => extractSkills(messages()));
+  const skillFiles = createMemo<Record<string, string>>(() => {
+    const entries = props.context.data.location.skill.list(props.context.location) ?? [];
+    return Object.fromEntries(entries.map((skill) => [skill.id, skill.path]));
+  });
+  const services = createMemo<GroupKind[]>(() => {
+    const available: GroupKind[] = LINK_KINDS.filter((kind) => groups()[kind].length > 0);
+    if (skills().length > 0) available.unshift("skill");
+    return available;
+  });
+  const [active, setActive] = createSignal<GroupKind>("github");
+  const current = createMemo<GroupKind | undefined>(() => {
     const available = services();
     return available.includes(active()) ? active() : available[0];
   });
-  const [expanded, setExpanded] = createSignal<ReadonlySet<LinkKind>>(new Set());
+  const [expanded, setExpanded] = createSignal<ReadonlySet<GroupKind>>(new Set());
   const [infos, setInfos] = createSignal<Record<string, GithubInfo>>({});
   const [hovered, setHovered] = createSignal<string>();
   const statusEnabled = props.context.options?.githubStatus !== false;
@@ -280,6 +349,11 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
     return repos.size > 1;
   });
   const currentKind = () => current() ?? "github";
+  const countOf = (kind: GroupKind) => kind === "skill" ? skills().length : groups()[kind].length;
+  const currentLinks = () => {
+    const kind = current();
+    return kind && kind !== "skill" ? groups()[kind] : [];
+  };
   const moreKey = () => `more:${currentKind()}`;
 
   createEffect(() => {
@@ -297,7 +371,7 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
     onCleanup(() => { cancelled = true; });
   });
 
-  const toggle = (kind: LinkKind) => {
+  const toggle = (kind: GroupKind) => {
     setExpanded((existing) => {
       const next = new Set(existing);
       if (next.has(kind)) next.delete(kind);
@@ -319,7 +393,7 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
                   marginRight={1}
                   paddingLeft={1}
                   paddingRight={1}
-                  backgroundColor={selected() ? LINK_STYLE[kind].color : props.context.theme.background.raised.base}
+                  backgroundColor={selected() ? GROUP_STYLE[kind].color : props.context.theme.background.raised.base}
                   onMouseOver={() => setHovered(kind)}
                   onMouseOut={() => setHovered((value) => value === kind ? undefined : value)}
                   onMouseUp={(event) => {
@@ -327,10 +401,10 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
                   }}
                 >
                   <text
-                    fg={selected() ? "#1e1e2e" : highlighted() ? LINK_STYLE[kind].color : props.context.theme.text.muted}
+                    fg={selected() ? "#1e1e2e" : highlighted() ? GROUP_STYLE[kind].color : props.context.theme.text.muted}
                     attributes={TextAttributes.BOLD}
                   >
-                    {LINK_ICON[kind]} {groups()[kind].length}
+                    {GROUP_ICON[kind]} {countOf(kind)}
                   </text>
                 </box>
               );
@@ -339,58 +413,21 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
         </box>
         <Show when={current()}>
           <box paddingLeft={1}>
-            <For each={visibleLinks(groups()[currentKind()], expanded().has(currentKind()))}>
-              {(link: ExtractedLink) => {
-                const info = () => link.kind === "github" ? infos()[link.url] : undefined;
-                const parts = () => linkRowParts(link, info(), multipleRepos());
-                const visual = () => {
-                  const status = info()?.status;
-                  return status ? STATUS_STYLE[status] : { glyph: "›", color: props.context.theme.text.muted };
-                };
-                return (
-                  <box
-                    flexDirection="row"
-                    width="100%"
-                    backgroundColor={hovered() === link.url ? props.context.theme.background.raised.base : undefined}
-                  >
-                    <text flexShrink={0} fg={visual().color}>{visual().glyph} </text>
-                    <Show
-                      when={parts().title}
-                      fallback={
-                        <text
-                          flexGrow={1}
-                          flexShrink={1}
-                          minWidth={0}
-                          wrapMode="none"
-                          truncate
-                          fg={props.context.theme.text.base}
-                          attributes={hovered() === link.url ? TextAttributes.UNDERLINE : undefined}
-                          onMouseOver={() => setHovered(link.url)}
-                          onMouseOut={() => setHovered((value) => value === link.url ? undefined : value)}
-                          onMouseUp={(event) => {
-                            if (event.button !== 0) return;
-                            setHovered(undefined);
-                            openExternal(link.url);
-                          }}
-                        >
-                          {parts().label}
-                        </text>
-                      }
+            <Show when={current() === "skill"}>
+              <For each={visibleLinks(skills(), expanded().has("skill"))}>
+                {(skill) => {
+                  const key = () => `skill:${skill.id}`;
+                  const file = () => {
+                    const path = skillFiles()[skill.id];
+                    return openablePath(path) ? path : undefined;
+                  };
+                  return (
+                    <box
+                      flexDirection="row"
+                      width="100%"
+                      backgroundColor={hovered() === key() ? props.context.theme.background.raised.base : undefined}
                     >
-                      <text
-                        flexShrink={0}
-                        fg={LINK_STYLE.github.color}
-                        attributes={hovered() === link.url ? TextAttributes.UNDERLINE : undefined}
-                        onMouseOver={() => setHovered(link.url)}
-                        onMouseOut={() => setHovered((value) => value === link.url ? undefined : value)}
-                        onMouseUp={(event) => {
-                          if (event.button !== 0) return;
-                          setHovered(undefined);
-                          openExternal(link.url);
-                        }}
-                      >
-                        {parts().id}{" "}
-                      </text>
+                      <text flexShrink={0} fg={props.context.theme.text.muted}>{file() ? "›" : "·"} </text>
                       <text
                         flexGrow={1}
                         flexShrink={1}
@@ -398,15 +435,93 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
                         wrapMode="none"
                         truncate
                         fg={props.context.theme.text.base}
+                        attributes={hovered() === key() && file() ? TextAttributes.UNDERLINE : undefined}
+                        onMouseOver={() => setHovered(key())}
+                        onMouseOut={() => setHovered((value) => value === key() ? undefined : value)}
+                        onMouseUp={(event) => {
+                          if (event.button !== 0) return;
+                          setHovered(undefined);
+                          const path = file();
+                          if (path) openTarget(path);
+                        }}
                       >
-                        {parts().title}
+                        {skill.name}
                       </text>
-                    </Show>
-                  </box>
-                );
-              }}
-            </For>
-            <Show when={groups()[currentKind()].length > MAX_ROWS_PER_GROUP}>
+                    </box>
+                  );
+                }}
+              </For>
+            </Show>
+            <Show when={current() !== "skill"}>
+              <For each={visibleLinks(currentLinks(), expanded().has(currentKind()))}>
+                {(link: ExtractedLink) => {
+                  const info = () => link.kind === "github" ? infos()[link.url] : undefined;
+                  const parts = () => linkRowParts(link, info(), multipleRepos());
+                  const visual = () => {
+                    const status = info()?.status;
+                    return status ? STATUS_STYLE[status] : { glyph: "›", color: props.context.theme.text.muted };
+                  };
+                  return (
+                    <box
+                      flexDirection="row"
+                      width="100%"
+                      backgroundColor={hovered() === link.url ? props.context.theme.background.raised.base : undefined}
+                    >
+                      <text flexShrink={0} fg={visual().color}>{visual().glyph} </text>
+                      <Show
+                        when={parts().title}
+                        fallback={
+                          <text
+                            flexGrow={1}
+                            flexShrink={1}
+                            minWidth={0}
+                            wrapMode="none"
+                            truncate
+                            fg={props.context.theme.text.base}
+                            attributes={hovered() === link.url ? TextAttributes.UNDERLINE : undefined}
+                            onMouseOver={() => setHovered(link.url)}
+                            onMouseOut={() => setHovered((value) => value === link.url ? undefined : value)}
+                            onMouseUp={(event) => {
+                              if (event.button !== 0) return;
+                              setHovered(undefined);
+                              openTarget(link.url);
+                            }}
+                          >
+                            {parts().label}
+                          </text>
+                        }
+                      >
+                        <text
+                          flexShrink={0}
+                          fg={GROUP_STYLE.github.color}
+                          attributes={hovered() === link.url ? TextAttributes.UNDERLINE : undefined}
+                          onMouseOver={() => setHovered(link.url)}
+                          onMouseOut={() => setHovered((value) => value === link.url ? undefined : value)}
+                          onMouseUp={(event) => {
+                            if (event.button !== 0) return;
+                            setHovered(undefined);
+                            openTarget(link.url);
+                          }}
+                        >
+                          {parts().id}{" "}
+                        </text>
+                        <text
+                          flexGrow={1}
+                          flexShrink={1}
+                          minWidth={0}
+                          wrapMode="none"
+                          truncate
+                          fg={props.context.theme.text.base}
+                        >
+                          {parts().title}
+                        </text>
+                      </Show>
+                    </box>
+                  );
+                }}
+              </For>
+            </Show>
+            <Show when={countOf(currentKind()) > MAX_ROWS_PER_GROUP}>
               <box
                 flexDirection="row"
                 width="100%"
@@ -419,7 +534,7 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
               >
                 <text flexShrink={0} fg={props.context.theme.text.muted}>{expanded().has(currentKind()) ? "▴" : "▸"} </text>
                 <text fg={hovered() === moreKey() ? props.context.theme.text.base : props.context.theme.text.muted}>
-                  {expanded().has(currentKind()) ? "less" : `${groups()[currentKind()].length - MAX_ROWS_PER_GROUP} more`}
+                  {expanded().has(currentKind()) ? "less" : `${countOf(currentKind()) - MAX_ROWS_PER_GROUP} more`}
                 </text>
               </box>
             </Show>

@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
 import { testRender, type JSX } from "@opentui/solid";
-import plugin, { extractLinks, LINK_ICON, linkRowParts, MAX_ROWS_PER_GROUP, visibleLinks, type LinkKind } from "../src/tui";
+import plugin, {
+  extractLinks,
+  extractSkills,
+  GROUP_ICON,
+  LINK_ICON,
+  linkRowParts,
+  MAX_ROWS_PER_GROUP,
+  visibleLinks,
+  type LinkKind,
+} from "../src/tui";
 
 type Message = Parameters<typeof extractLinks>[0][number];
 
@@ -76,6 +85,52 @@ test("lists the newest links first", () => {
   expect(extractLinks(messages).github.map((link) => link.label)).toEqual(["acme/new", "acme/old"]);
 });
 
+test("lists every invoked skill once, newest first", () => {
+  const messages: Message[] = [
+    { id: "s1", type: "skill", skill: "backend-review", name: "backend-review" },
+    { id: "u", type: "user", text: "@design review", skills: [{ id: "design", name: "design" }] },
+    {
+      id: "a",
+      type: "assistant",
+      content: [
+        { type: "tool", name: "skill", state: { status: "completed", input: { id: "code-review" } } },
+      ],
+    },
+    { id: "s2", type: "skill", skill: "code-review", name: "code-review" },
+  ];
+  expect(extractSkills(messages)).toEqual([
+    { id: "code-review", name: "code-review" },
+    { id: "design", name: "design" },
+    { id: "backend-review", name: "backend-review" },
+  ]);
+});
+
+test("orders parallel skill calls newest first and accepts migrated names", () => {
+  const message: Message = {
+    id: "a",
+    type: "assistant",
+    content: [
+      { type: "tool", name: "skill", state: { status: "completed", input: { id: "first" } } },
+      { type: "tool", name: "skill", state: { status: "completed", input: { name: "second" } } },
+    ],
+  };
+  expect(extractSkills([message])).toEqual([
+    { id: "second", name: "second" },
+    { id: "first", name: "first" },
+  ]);
+});
+
+test("does not read links out of skill content", () => {
+  const message: Message = {
+    id: "s",
+    type: "skill",
+    text: "See https://github.com/acme/hidden",
+    skill: "code-review",
+    name: "code-review",
+  };
+  expect(extractLinks([message])).toEqual({ github: [], jira: [], linear: [], notion: [] });
+});
+
 test("caps each group at five rows until expanded", () => {
   const links = Array.from({ length: 7 }, (_, index) => index);
   expect(visibleLinks(links, false)).toEqual([0, 1, 2, 3, 4]);
@@ -114,7 +169,10 @@ test("renders grouped links in the sidebar", async () => {
       text: { base: "#ffffff", muted: "#999999" },
       background: { raised: { base: "#313244" } },
     },
-    data: { session: { message: { list: () => messages } } },
+    data: {
+      session: { message: { list: () => messages } },
+      location: { skill: { list: () => [] } },
+    },
     ui: {
       slot: (slot: { append: string; render: typeof sidebar }) => {
         if (slot.append === "sidebar.content") sidebar = slot.render;
@@ -131,6 +189,55 @@ test("renders grouped links in the sidebar", async () => {
     expect(frame).toContain(LINK_ICON.linear);
     expect(frame).toContain("acme/app#42");
     expect(frame).not.toContain("ENG-7 fix login");
+    expect(frame).not.toContain(GROUP_ICON.skill);
+  } finally {
+    dispose();
+    setup.renderer.destroy();
+  }
+});
+
+test("renders invoked skills in the sidebar", async () => {
+  const messages = [
+    {
+      type: "assistant",
+      content: [{ type: "tool", name: "skill", state: { status: "completed", input: { id: "code-review" } } }],
+    },
+    {
+      type: "assistant",
+      content: [{ type: "tool", name: "skill", state: { status: "completed", input: { id: "design" } } }],
+    },
+  ];
+  let sidebar!: (props: { sessionID: string }) => JSX.Element;
+  const context = {
+    options: { githubStatus: false },
+    theme: {
+      text: { base: "#ffffff", muted: "#999999" },
+      background: { raised: { base: "#313244" } },
+    },
+    data: {
+      session: { message: { list: () => messages } },
+      location: {
+        skill: {
+          list: () => [{ id: "code-review", name: "code-review", path: "/tmp/code-review/SKILL.md" }],
+        },
+      },
+    },
+    ui: {
+      slot: (slot: { append: string; render: typeof sidebar }) => {
+        if (slot.append === "sidebar.content") sidebar = slot.render;
+        return () => {};
+      },
+    },
+  } as unknown as import("@opencode/plugin/tui").Plugin.Context;
+  const dispose = plugin.setup(context);
+  const setup = await testRender(() => sidebar({ sessionID: "root" }), { width: 60, height: 20 });
+  try {
+    await setup.renderOnce();
+    const frame = setup.captureCharFrame();
+    expect(frame).toContain(GROUP_ICON.skill);
+    expect(frame).toContain("2");
+    expect(frame).toContain("design");
+    expect(frame).toContain("code-review");
   } finally {
     dispose();
     setup.renderer.destroy();
