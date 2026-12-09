@@ -38,7 +38,10 @@ export type ExtractedLink = {
   label: string;
   repo?: string;
   id?: string;
+  action?: boolean;
 };
+
+export type GithubRemote = { name: string; repo: string };
 
 const LINK_KINDS: readonly LinkKind[] = ["github", "jira", "linear", "notion"];
 
@@ -71,6 +74,8 @@ const STATUS_STYLE: Record<LinkStatus, { glyph: string; color: string }> = {
   draft: { glyph: "◌", color: "#7f849c" },
   "not-planned": { glyph: "⊘", color: "#7f849c" },
 };
+
+const ACTION_STYLE = { glyph: "▶", color: "#fab387" };
 
 function linkChunks(message: CachedMessage): string[] {
   if (message.type !== "user" && message.type !== "assistant") return [];
@@ -120,14 +125,10 @@ function decodedPath(url: URL) {
 function linkLabel(kind: LinkKind, url: URL): string {
   const segments = url.pathname.split("/").filter(Boolean);
   if (kind === "github") {
-    if (url.hostname.toLowerCase() === "gist.github.com") return `gist ${segments[1]?.slice(0, 7) ?? "link"}`;
     const [owner, repo, area, id] = segments;
-    if (!owner || !repo) return decodedPath(url) || url.hostname;
     const base = `${owner}/${repo}`;
-    if ((area === "issues" || area === "pull") && id) return `${base}#${id}`;
-    if (area === "commit" && id) return `${base}@${id.slice(0, 7)}`;
-    if ((area === "blob" || area === "tree") && segments.length > 4) return `${base}/${segments.slice(4).join("/")}`;
-    return base;
+    if (area === "issues" || area === "pull") return `${base} #${id}`;
+    return `${base} Actions${id === "runs" ? ` #${segments[4]}` : id === "workflows" ? ` ${segments[4] ?? ""}` : ""}`;
   }
   if (kind === "jira") {
     const key = url.pathname.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/i)?.[1];
@@ -144,17 +145,47 @@ function linkLabel(kind: LinkKind, url: URL): string {
   return last ? prettySlug(last) || "Untitled page" : "Untitled page";
 }
 
-function githubMeta(url: URL): Pick<ExtractedLink, "repo" | "id"> {
-  const [owner, repo, area, id] = url.pathname.split("/").filter(Boolean);
-  if (!owner || !repo || url.hostname.toLowerCase() === "gist.github.com") return {};
-  const reference = `${owner}/${repo}`;
-  if ((area === "issues" || area === "pull") && id) return { repo: reference, id: `#${id}` };
-  if (area === "commit" && id) return { repo: reference, id: `@${id.slice(0, 7)}` };
-  return { repo: reference };
+function canonicalize(kind: LinkKind, url: URL): boolean {
+  if (kind === "github") {
+    if (url.hostname !== "github.com") return false;
+    const resource = url.pathname.match(/^\/[^/]+\/[^/]+\/(?:pull|issues)\/\d+(?=\/|$)/);
+    const action = url.pathname.match(/^\/[^/]+\/[^/]+\/actions(?:\/runs\/\d+|\/workflows\/[^/]+)?(?=\/|$)/);
+    if (!resource && !action) return false;
+    url.pathname = (resource ?? action)![0];
+  } else if (kind === "jira") {
+    const key = url.pathname.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/i)?.[1];
+    if (key) url.pathname = `/browse/${key.toUpperCase()}`;
+  } else if (kind === "linear") {
+    const issue = url.pathname.match(/^\/([^/]+)\/issue\/([A-Z][A-Z0-9_]*-\d+)(?=\/|$)/i);
+    if (issue) url.pathname = `/${issue[1]}/issue/${issue[2]!.toUpperCase()}`;
+  }
+  url.search = "";
+  url.hash = "";
+  url.pathname = url.pathname.replace(/\/$/, "");
+  return true;
+}
+
+export function ticketIdentity(link: ExtractedLink): string | undefined {
+  const url = new URL(link.url);
+  if (link.kind === "jira" && /\/browse\/[A-Z][A-Z0-9_]*-\d+$/i.test(url.pathname)) return link.url;
+  if (link.kind === "linear" && /\/issue\/[A-Z][A-Z0-9_]*-\d+$/i.test(url.pathname)) return link.url;
+  if (link.kind === "github" && /\/issues\/\d+$/.test(url.pathname)) return link.url.toLowerCase();
+  return undefined;
+}
+
+export function parseGithubRemotes(output: string): GithubRemote[] {
+  const remotes: GithubRemote[] = [];
+  for (const line of output.split("\n")) {
+    const match = line.match(/^(\S+)\s+(?:git@github\.com:|(?:https?|ssh|git):\/\/(?:[^/@]+@)?github\.com(?::\d+)?\/)([^/\s]+\/[^/\s]+?)\/?(?:\s|$)/i);
+    if (!match) continue;
+    const remote = { name: match[1]!, repo: match[2]!.replace(/\.git$/i, "").toLowerCase() };
+    if (!remotes.some((entry) => entry.name === remote.name && entry.repo === remote.repo)) remotes.push(remote);
+  }
+  return remotes;
 }
 
 /**
- * Every GitHub, Jira, Linear, and Notion URL mentioned in visible user or
+ * Supported GitHub, Jira, Linear, and Notion URLs mentioned in visible user or
  * assistant text, newest first. Tool calls, skill content, summaries, and
  * reasoning are not scanned.
  */
@@ -175,14 +206,20 @@ export function extractLinks(messages: readonly CachedMessage[]): Record<LinkKin
         }
         const kind = linkKind(url);
         if (!kind) continue;
-        const key = `${url.host.toLowerCase()}${url.pathname.replace(/\/$/, "")}`;
+        const label = linkLabel(kind, url);
+        if (!canonicalize(kind, url)) continue;
+        const key = kind === "github" ? url.href.toLowerCase() : url.href;
         if (seen.has(key)) continue;
         seen.add(key);
         groups[kind].push({
           kind,
           url: url.href,
-          label: linkLabel(kind, url),
-          ...(kind === "github" ? githubMeta(url) : {}),
+          label,
+          ...(kind === "github" ? {
+            repo: url.pathname.split("/").slice(1, 3).join("/"),
+            id: /\/(?:pull|issues)\/(\d+)$/.test(url.pathname) ? `#${url.pathname.split("/").at(-1)}` : undefined,
+            action: url.pathname.split("/")[3] === "actions",
+          } : {}),
         });
       }
     }
@@ -233,15 +270,17 @@ export function visibleLinks<T>(links: readonly T[], expanded: boolean): readonl
   return expanded ? links : links.slice(0, MAX_ROWS_PER_GROUP);
 }
 
-/** Split the live GitHub title from the id so the row can use two tones. */
 export function linkRowParts(
   link: ExtractedLink,
   info: GithubInfo | undefined,
-  multipleRepos: boolean,
+  remotes: readonly GithubRemote[],
 ): { id?: string; title?: string; label?: string } {
-  if (link.kind !== "github" || !info?.title || !link.id) return { label: link.label };
-  const prefix = multipleRepos && link.repo ? `${link.repo}${link.id}` : link.id;
-  return { id: prefix, title: info.title };
+  if (link.kind !== "github" || !link.id || !link.repo) return { label: link.label };
+  const matching = remotes.filter((remote) => remote.repo.toLowerCase() === link.repo!.toLowerCase());
+  const remote = matching.find((remote) => remote.name === "origin") ?? matching[0];
+  const prefix = remote?.name === "origin" ? "" : `${remote?.name ?? link.repo} `;
+  const id = `${prefix}${link.id}`;
+  return info?.title ? { id, title: info.title } : { label: id };
 }
 
 function gh(args: string[]): Promise<string | undefined> {
@@ -319,12 +358,24 @@ function openTarget(target: string) {
   } catch {}
 }
 
-function Links(props: { context: Plugin.Context; sessionID: string }) {
+function Links(props: {
+  context: Plugin.Context;
+  sessionID: string;
+  hidden: Record<string, string[]>;
+  dismiss: (sessionID: string, ticketID: string) => void;
+}) {
   const messages = createMemo(() => {
     const cached = props.context.data.session.message.list(props.sessionID) as unknown as CachedMessage[];
     return cached.slice().sort((a, b) => (a.time?.created ?? 0) - (b.time?.created ?? 0));
   });
-  const groups = createMemo(() => extractLinks(messages()));
+  const groups = createMemo(() => {
+    const extracted = extractLinks(messages());
+    const hidden = props.hidden[props.sessionID] ?? [];
+    for (const kind of LINK_KINDS) {
+      extracted[kind] = extracted[kind].filter((link) => !hidden.includes(ticketIdentity(link) ?? ""));
+    }
+    return extracted;
+  });
   const skills = createMemo(() => extractSkills(messages()));
   const skillFiles = createMemo<Record<string, string>>(() => {
     const entries = props.context.data.location.skill.list(props.context.location) ?? [];
@@ -332,7 +383,7 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
   });
   const services = createMemo<GroupKind[]>(() => {
     const available: GroupKind[] = LINK_KINDS.filter((kind) => groups()[kind].length > 0);
-    if (skills().length > 0) available.unshift("skill");
+    if (skills().length > 0) available.push("skill");
     return available;
   });
   const [active, setActive] = createSignal<GroupKind>("github");
@@ -344,9 +395,17 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
   const [infos, setInfos] = createSignal<Record<string, GithubInfo>>({});
   const [hovered, setHovered] = createSignal<string>();
   const statusEnabled = props.context.options?.githubStatus !== false;
-  const multipleRepos = createMemo(() => {
-    const repos = new Set(groups().github.map((link) => link.repo).filter(Boolean));
-    return repos.size > 1;
+  const [remotes, setRemotes] = createSignal<GithubRemote[]>([]);
+  createEffect(() => {
+    const directory = props.context.data.session.get(props.sessionID)?.location.directory
+      ?? props.context.location?.directory
+      ?? props.context.data.location.default().directory;
+    setRemotes([]);
+    let cancelled = false;
+    execFile("git", ["-C", directory, "remote", "-v"], { timeout: 4_000 }, (error, stdout) => {
+      if (!cancelled && !error) setRemotes(parseGithubRemotes(stdout));
+    });
+    onCleanup(() => { cancelled = true; });
   });
   const currentKind = () => current() ?? "github";
   const countOf = (kind: GroupKind) => kind === "skill" ? skills().length : groups()[kind].length;
@@ -358,7 +417,7 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
 
   createEffect(() => {
     if (!statusEnabled || current() !== "github") return;
-    const urls = visibleLinks(groups().github, expanded().has("github")).map((link) => link.url);
+    const urls = visibleLinks(groups().github, expanded().has("github")).filter((link) => !link.action).map((link) => link.url);
     let cancelled = false;
     void Promise.all(urls.map(async (url) => [url, await githubInfo(url)] as const)).then((entries) => {
       if (cancelled) return;
@@ -456,8 +515,10 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
               <For each={visibleLinks(currentLinks(), expanded().has(currentKind()))}>
                 {(link: ExtractedLink) => {
                   const info = () => link.kind === "github" ? infos()[link.url] : undefined;
-                  const parts = () => linkRowParts(link, info(), multipleRepos());
+                  const parts = () => linkRowParts(link, info(), remotes());
+                  const ticketID = ticketIdentity(link);
                   const visual = () => {
+                    if (link.action) return ACTION_STYLE;
                     const status = info()?.status;
                     return status ? STATUS_STYLE[status] : { glyph: "›", color: props.context.theme.text.muted };
                   };
@@ -477,7 +538,7 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
                             minWidth={0}
                             wrapMode="none"
                             truncate
-                            fg={props.context.theme.text.base}
+                            fg={link.action ? ACTION_STYLE.color : props.context.theme.text.base}
                             attributes={hovered() === link.url ? TextAttributes.UNDERLINE : undefined}
                             onMouseOver={() => setHovered(link.url)}
                             onMouseOut={() => setHovered((value) => value === link.url ? undefined : value)}
@@ -516,6 +577,19 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
                           {parts().title}
                         </text>
                       </Show>
+                      <Show when={ticketID}>
+                        <text
+                          flexShrink={0}
+                          fg={hovered() === `hide:${link.url}` ? "#f38ba8" : props.context.theme.text.muted}
+                          onMouseOver={() => setHovered(`hide:${link.url}`)}
+                          onMouseOut={() => setHovered(undefined)}
+                          onMouseUp={(event) => {
+                            if (event.button !== 0) return;
+                            props.dismiss(props.sessionID, ticketID!);
+                            setHovered(undefined);
+                          }}
+                        >{" ×"}</text>
+                      </Show>
                     </box>
                   );
                 }}
@@ -548,9 +622,14 @@ function Links(props: { context: Plugin.Context; sessionID: string }) {
 export default {
   id: "npv12.links",
   setup(context: Plugin.Context) {
+    const [hidden, updateHidden] = context.storage.memory<Record<string, string[]>>("hidden-tickets", { initial: {} });
+    const dismiss = (sessionID: string, ticketID: string) => updateHidden((draft) => {
+      const tickets = draft[sessionID] ??= [];
+      if (!tickets.includes(ticketID)) tickets.push(ticketID);
+    });
     const dispose = context.ui.slot({
       append: "sidebar.content",
-      render: (props) => <Links context={context} sessionID={props.sessionID} />,
+      render: (props) => <Links context={context} sessionID={props.sessionID} hidden={hidden} dismiss={dismiss} />,
     });
     return () => dispose();
   },
