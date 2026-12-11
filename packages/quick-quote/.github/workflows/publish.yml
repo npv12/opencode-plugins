@@ -53,11 +53,11 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: npm version "${RELEASE_TAG#v}" --no-git-tag-version --allow-same-version --ignore-scripts
 
-      - name: Typecheck
-        run: bun run typecheck
-
       - name: Build
         run: bun run build
+
+      - name: Typecheck
+        run: bun run typecheck
 
       - name: Verify tarball contents
         run: npm pack --dry-run --ignore-scripts
