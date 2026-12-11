@@ -79,9 +79,9 @@ describe("truncateParagraph", () => {
 })
 
 test("maxQuoteChars accepts positive finite numbers and defaults otherwise", () => {
-  expect(readMaxQuoteChars({})).toBe(500)
+  expect(readMaxQuoteChars({})).toBe(150)
   expect(readMaxQuoteChars({ maxQuoteChars: 12.9 })).toBe(12)
   for (const value of [0, -1, NaN, Infinity, "20", null]) {
-    expect(readMaxQuoteChars({ maxQuoteChars: value })).toBe(500)
+    expect(readMaxQuoteChars({ maxQuoteChars: value })).toBe(150)
   }
 })

@@ -22,7 +22,7 @@ tables stay together. Completion is disabled inside fenced code and shell mode.
 
 ## Truncation
 
-Quotes are capped at 500 characters by default. When a paragraph is longer, the
+Quotes are capped at 150 characters by default. When a paragraph is longer, the
 quote is cut at the last word that fits, then suffixed with `...`. Search still
 runs against the full paragraph, and the dialog preview is truncated too.
 
@@ -39,7 +39,7 @@ Set a different limit with the object form of the plugin entry:
 }
 ```
 
-`maxQuoteChars` must be a positive number; invalid values fall back to 500.
+`maxQuoteChars` must be a positive number; invalid values fall back to 150.
 Code blocks and tables are truncated the same way once they exceed the limit.
 
 ## OpenCode Desktop

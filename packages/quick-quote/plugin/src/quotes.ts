@@ -64,7 +64,7 @@ export function blockquote(text: string) {
   return text.split("\n").map((line) => line ? `> ${line}` : ">").join("\n")
 }
 
-export const DEFAULT_MAX_QUOTE_CHARS = 500;
+export const DEFAULT_MAX_QUOTE_CHARS = 150;
 
 export function readMaxQuoteChars(options: Record<string, unknown>): number {
   const value = options.maxQuoteChars;
