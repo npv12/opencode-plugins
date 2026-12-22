@@ -295,6 +295,13 @@ export function parse(text: string, directory: string | undefined): Parsed {
     let joined = "";
     // Set by an assignment after &&, which counts only for the rest of that chain.
     const tentative = new Set<string>();
+    // Open ifs, loops, cases and subshells: what they set may not hold once they end.
+    const blocks: { names: Set<string>; cwd: string | undefined }[] = [];
+    const open = () => blocks.push({ names: new Set(), cwd });
+    const forget = (block = blocks.at(-1)) => {
+      for (const name of block?.names ?? []) scope.set(name, undefined);
+      if (block && block.cwd !== cwd) cwd = undefined;
+    };
     const stack: (string | undefined)[] = [];
     let words: string[] = [];
     const finish = () => {
@@ -309,7 +316,12 @@ export function parse(text: string, directory: string | undefined): Parsed {
         }
       }
       words = [];
-      for (; raw[0] !== undefined && KEYWORDS.has(raw[0]); raw = raw.slice(1)) compound = true;
+      for (; raw[0] !== undefined && KEYWORDS.has(raw[0]); raw = raw.slice(1)) {
+        compound = true;
+        if (/^(?:if|while|until)$/.test(raw[0])) open();
+        else if (/^(?:fi|done)$/.test(raw[0])) forget(blocks.pop());
+        else if (/^(?:else|elif)$/.test(raw[0])) forget();
+      }
       for (const word of raw) for (const inner of substitutions(word)) run(inner, cwd, new Map(scope), depth + 1);
       // Redirections may come before the program: >/dev/null git push
       while (raw[0] !== undefined && REDIRECT.test(raw[0])) raw = raw.slice(/[<>]$/.test(raw[0]) ? 2 : 1);
@@ -317,9 +329,12 @@ export function parse(text: string, directory: string | undefined): Parsed {
       if (first === undefined) return;
       if (first === "for" || first === "select") {
         compound = true;
+        open();
         if (second !== undefined) scope.set(second, undefined);
         return;
       }
+      if (first === "case") open();
+      else if (first === "esac") forget(blocks.pop());
       const declared = DECLARE.has(first) ? raw.slice(1).filter((word) => !word.startsWith("-")) : raw;
       if (declared.every((word) => ASSIGNMENT.test(word) || (declared !== raw && /^\w+$/.test(word)))) {
         for (const word of declared) {
@@ -327,6 +342,7 @@ export function parse(text: string, directory: string | undefined): Parsed {
           if (!name) continue;
           assign(scope, name, alternative || value.startsWith("(") ? undefined : expand(value, scope, cwd));
           if (chained) tentative.add(name);
+          blocks.at(-1)?.names.add(name);
         }
         return;
       }
@@ -368,8 +384,13 @@ export function parse(text: string, directory: string | undefined): Parsed {
       } else {
         finish();
         if (token.type === "separator") joined += token.text;
-        if (token.type === "open") stack.push(cwd);
-        else if (token.type === "close" && stack.length) cwd = stack.pop();
+        if (token.type === "open") {
+          stack.push(cwd);
+          open();
+        } else if (token.type === "close" && stack.length) {
+          forget(blocks.pop());
+          cwd = stack.pop();
+        }
       }
     }
     finish();
@@ -428,6 +449,8 @@ function nestedShell(command: Command): { code: string | undefined; eval: boolea
   const name = basename(words[0] ?? "");
   const unknown = { code: undefined, eval: false };
   if (wrappers.includes("env") && command.words.some((word) => /^(?:-\w*S|--split)/.test(word ?? ""))) return unknown;
+  // xargs puts its input into the code.
+  if (wrappers.includes("xargs") && SHELL.test(name)) return unknown;
   if (name === "eval") {
     const rest = words.slice(1);
     return { code: rest.includes(undefined) ? undefined : rest.join(" "), eval: true };
@@ -452,7 +475,9 @@ const DELETERS = new Set(["rm", "unlink", "trash", "shred"]);
 export function deletesUnknownTarget(parsed: Parsed): boolean {
   if (parsed.unclear && /\b(?:rm|unlink|trash|shred)\b|-delete\b/.test(parsed.text)) return true;
   return parsed.commands.some((command) => {
-    const { words, wrappers } = program(command);
+    // An unknown first word may be empty or a wrapper: $SUDO rm
+    const start = command.words.findIndex((word) => word !== undefined);
+    const { words, wrappers } = program({ ...command, words: command.words.slice(Math.max(start, 0)) });
     const name = basename(words[0] ?? "");
     const unknown = (path: string | undefined) =>
       path === undefined || (command.cwd === undefined && !path.startsWith("/"));
@@ -466,10 +491,10 @@ export function deletesUnknownTarget(parsed: Parsed): boolean {
     const exec = words.findIndex((word) => FIND_EXEC.test(word ?? ""));
     const runs = exec > 0 && DELETERS.has(basename(words[exec + 1] ?? ""));
     if (!runs && !words.includes("-delete")) return false;
-    let start = 1;
-    while (/^-[HLPEXdsx]+$/.test(words[start] ?? "")) start++;
-    const length = words.slice(start).findIndex((word) => word !== undefined && /^[-(!]/.test(word));
-    const paths = words.slice(start, start + length);
+    let first = 1;
+    while (/^-[HLPEXdsx]+$/.test(words[first] ?? "")) first++;
+    const length = words.slice(first).findIndex((word) => word !== undefined && /^[-(!]/.test(word));
+    const paths = words.slice(first, first + length);
     return (paths.length ? paths : ["."]).some(unknown) || (runs && words.slice(exec).includes(undefined));
   });
 }
