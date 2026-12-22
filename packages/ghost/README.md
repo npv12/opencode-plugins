@@ -11,8 +11,9 @@ prompt field. `Tab` accepts the whole continuation, `Option+→` on macOS or
 Until you accept it, the hint is not part of the prompt text, and messages are
 never sent automatically.
 
-**Automatic mode is on by default: drafts are sent to the selected model before
-Enter and requests consume quota or paid tokens.** Set `automatic: false` for
+**Automatic mode is on by default: as you type, your draft and recent conversation
+are sent to `opencode-go/hy4-flash` if you have it, even when the session uses another
+provider, and otherwise to the prompt's model. Requests consume quota or paid tokens.** Set `automatic: false` for
 manual-only requests; see [Configuration](#configuration).
 
 ## Requirements
