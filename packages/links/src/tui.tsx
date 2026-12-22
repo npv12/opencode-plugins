@@ -56,7 +56,8 @@ const GROUP_STYLE: Record<GroupKind, { color: string }> = {
 export const LINK_ICON: Record<LinkKind, string> = {
   github: "\uE717",
   jira: "\uE75C",
-  linear: "\uE8FD",
+  // Nerd Fonts has no Linear logo; md-texture has the same diagonal stripes.
+  linear: "\u{F050C}",
   notion: "\uE848",
 };
 

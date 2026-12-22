@@ -18,7 +18,7 @@ GitHub code pointers, commits, gists, and repository links are skipped.
 
 Services appear as segmented icon tabs above the list, and only services with
 entries are shown. Tabs use Nerd Font glyphs: GitHub, Jira, Linear, Notion, and a
-lightbulb for skills. Linear has no brand glyph, so it uses a chart icon. The
+lightbulb for skills. Linear has no brand glyph, so it uses diagonal stripes like its logo. The
 selected tab has a colored background. Click a tab to switch; each tab shows its
 entry count. Skills appear last, after the link services.
 
