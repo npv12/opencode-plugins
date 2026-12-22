@@ -14,11 +14,14 @@ test("merges current messages and replaces stale versions by id", () => {
     5,
   );
 
-  assert.deepEqual(result.map((item) => [item.id, item.time?.created]), [
-    ["one", 1],
-    ["two", 3],
-    ["three", 4],
-  ]);
+  assert.deepEqual(
+    result.map((item) => [item.id, item.time?.created]),
+    [
+      ["one", 1],
+      ["two", 3],
+      ["three", 4],
+    ],
+  );
 });
 
 test("keeps only the newest messages at the configured limit", () => {
@@ -28,7 +31,10 @@ test("keeps only the newest messages at the configured limit", () => {
     2,
   );
 
-  assert.deepEqual(result.map((item) => item.id), ["three", "four"]);
+  assert.deepEqual(
+    result.map((item) => item.id),
+    ["three", "four"],
+  );
 });
 
 test("hydrates each session once and merges later reactive updates", () => {
@@ -38,11 +44,13 @@ test("hydrates each session once and merges later reactive updates", () => {
     return [message("stored", 1)];
   }, 5_000);
 
-  assert.deepEqual(cache.get("session", [message("current", 2)]).map((item) => item.id), ["stored", "current"]);
-  assert.deepEqual(cache.get("session", [message("latest", 3)]).map((item) => item.id), [
-    "stored",
-    "current",
-    "latest",
-  ]);
+  assert.deepEqual(
+    cache.get("session", [message("current", 2)]).map((item) => item.id),
+    ["stored", "current"],
+  );
+  assert.deepEqual(
+    cache.get("session", [message("latest", 3)]).map((item) => item.id),
+    ["stored", "current", "latest"],
+  );
   assert.equal(loads, 1);
 });

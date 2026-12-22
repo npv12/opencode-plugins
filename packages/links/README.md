@@ -6,7 +6,7 @@ session has invoked, and shows them newest first, grouped by service.
 
 ```jsonc
 {
-  "plugins": ["@npv12/opencode-links"]
+  "plugins": ["@npv12/opencode-links"],
 }
 ```
 

@@ -35,7 +35,9 @@ export function assistantMessagesWithUsage(
   // Cache-hit reporting intentionally spans completed compactions and covers the lifetime before the revert boundary.
   const end = boundaryIndex(messages, boundary);
   if (end < 0) return [];
-  return messages.filter((message, index): message is AssistantWithUsage => index < end && isAssistantWithUsage(message));
+  return messages.filter(
+    (message, index): message is AssistantWithUsage => index < end && isAssistantWithUsage(message),
+  );
 }
 
 export function lastAssistantWithUsage(
@@ -77,7 +79,10 @@ export function calculateUsage(
   };
 }
 
-export function calculateCacheHitPercent(messages: readonly SessionMessageInfo[], boundary?: string): number | undefined {
+export function calculateCacheHitPercent(
+  messages: readonly SessionMessageInfo[],
+  boundary?: string,
+): number | undefined {
   const totals = assistantMessagesWithUsage(messages, boundary).reduce(
     (total, message) => {
       const parts = tokenParts(message);

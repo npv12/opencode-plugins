@@ -68,14 +68,14 @@ To pin a version, install it explicitly, for example
 
 ## Controls
 
-| Action | Keys |
-| --- | --- |
-| Accept the whole continuation | `Tab` |
-| Accept the next word | `Option+→` on macOS, `Ctrl+→` on Linux/Windows |
-| Alternative word acceptance on macOS | `Option+F`, for terminals that send `Esc+f` |
-| Hide the shown hint | `Esc` |
-| Request a hint manually | `<leader>j`, or the "Suggest or complete the prompt" command palette entry |
-| Open diagnostics | The "Completion status" command palette entry |
+| Action                               | Keys                                                                       |
+| ------------------------------------ | -------------------------------------------------------------------------- |
+| Accept the whole continuation        | `Tab`                                                                      |
+| Accept the next word                 | `Option+→` on macOS, `Ctrl+→` on Linux/Windows                             |
+| Alternative word acceptance on macOS | `Option+F`, for terminals that send `Esc+f`                                |
+| Hide the shown hint                  | `Esc`                                                                      |
+| Request a hint manually              | `<leader>j`, or the "Suggest or complete the prompt" command palette entry |
+| Open diagnostics                     | The "Completion status" command palette entry                              |
 
 `Enter` and `Shift+Tab` keep their usual behaviour. With matching input,
 Backspace and word-wise acceptance reuse the cached suffix without a new request.
@@ -99,13 +99,13 @@ Use an object instead of the plugin string in `cli.json` to customize completion
 }
 ```
 
-| Option | Default | Range |
-| --- | --- | --- |
-| `automatic` | `true` | `true` or `false` |
-| `typingDebounceMs` | `500` | 100-5000 ms |
-| `cooldownMs` | `1500` | 0-10000 ms |
-| `timeoutMs` | `7000` | 1000-15000 ms |
-| `model` | Current prompt model | OpenCode `provider/model#variant` selector |
+| Option             | Default              | Range                                      |
+| ------------------ | -------------------- | ------------------------------------------ |
+| `automatic`        | `true`               | `true` or `false`                          |
+| `typingDebounceMs` | `500`                | 100-5000 ms                                |
+| `cooldownMs`       | `1500`               | 0-10000 ms                                 |
+| `timeoutMs`        | `7000`               | 1000-15000 ms                              |
+| `model`            | Current prompt model | OpenCode `provider/model#variant` selector |
 
 For slower providers, set `timeoutMs` to `15000`. Completion status shows the
 configured timeout and a sanitized English error when a request fails. Increasing

@@ -1,5 +1,4 @@
-const TIMESTAMP_REGEX =
-  /<!--\s*(\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}:\d{2})?)\s*-->/g;
+const TIMESTAMP_REGEX = /<!--\s*(\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2}:\d{2})?)\s*-->/g;
 
 export function extractTimestamps(content: string): string[] {
   const timestamps: string[] = [];
@@ -12,10 +11,7 @@ export function extractTimestamps(content: string): string[] {
   return timestamps;
 }
 
-export function removeTimestampEntries(
-  content: string,
-  timestamp: string
-): { content: string; count: number } {
+export function removeTimestampEntries(content: string, timestamp: string): { content: string; count: number } {
   const markers = [...content.matchAll(TIMESTAMP_REGEX)];
   let updated = content;
   let count = 0;

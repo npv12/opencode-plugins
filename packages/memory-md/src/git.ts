@@ -20,15 +20,9 @@ export async function ensureGitRepo(): Promise<void> {
     try {
       await runGit(memoryDir, ["init"]);
       await runGit(memoryDir, ["config", "user.name", "OpenCode Memory"]);
-      await runGit(memoryDir, [
-        "config",
-        "user.email",
-        "memory@opencode.local",
-      ]);
+      await runGit(memoryDir, ["config", "user.email", "memory@opencode.local"]);
     } catch (err) {
-      console.error(
-        `[git] Failed to initialize repo: ${(err as Error).message}`
-      );
+      console.error(`[git] Failed to initialize repo: ${(err as Error).message}`);
     }
   }
 }

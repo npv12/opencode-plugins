@@ -1,4 +1,4 @@
-import { Plugin } from "@opencode/plugin/tui"
+import { Plugin } from "@opencode/plugin/tui";
 import {
   BoxRenderable,
   TextRenderable,
@@ -6,25 +6,33 @@ import {
   isEditBufferRenderable,
   type EditBufferRenderable,
   type Renderable,
-} from "@opentui/core"
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js"
-import { blockquote, filterParagraphs, latestReplies, paragraphs, quoteTrigger, readMaxQuoteChars, truncateParagraph } from "./quotes"
+} from "@opentui/core";
+import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import {
+  blockquote,
+  filterParagraphs,
+  latestReplies,
+  paragraphs,
+  quoteTrigger,
+  readMaxQuoteChars,
+  truncateParagraph,
+} from "./quotes";
 
-type Prompt = { readonly sessionID?: string; readonly mode: "normal" | "shell" }
+type Prompt = { readonly sessionID?: string; readonly mode: "normal" | "shell" };
 
 function findEditor(node: Renderable): EditBufferRenderable | undefined {
-  if (isEditBufferRenderable(node)) return node
+  if (isEditBufferRenderable(node)) return node;
   for (const child of node.getChildren()) {
-    const editor = findEditor(child)
-    if (editor) return editor
+    const editor = findEditor(child);
+    if (editor) return editor;
   }
 }
 
 function mount(ctx: Plugin.Context, prompt: Prompt) {
-  const maxQuoteChars = readMaxQuoteChars(ctx.options ?? {})
+  const maxQuoteChars = readMaxQuoteChars(ctx.options ?? {});
   // A zero-size slot marker locates this prompt's editor without capturing a
   // dialog's input or another session's composer when focus changes.
-  const marker = new BoxRenderable(ctx.renderer, { width: 0, height: 0, position: "absolute" })
+  const marker = new BoxRenderable(ctx.renderer, { width: 0, height: 0, position: "absolute" });
   const popup = new BoxRenderable(ctx.renderer, {
     id: `quick-quote-${marker.num}`,
     position: "absolute",
@@ -33,155 +41,174 @@ function mount(ctx: Plugin.Context, prompt: Prompt) {
     flexDirection: "column",
     border: true,
     borderColor: ctx.theme.border.base,
-  })
+  });
   const list = new ScrollBoxRenderable(ctx.renderer, {
     width: "100%",
     scrollX: false,
     focusable: false,
-  })
+  });
   // Set visibility after construction so overflow cannot re-enable the bars.
-  list.scrollbarOptions = { visible: false }
-  popup.add(list)
+  list.scrollbarOptions = { visible: false };
+  popup.add(list);
 
-  let editor: EditBufferRenderable | undefined
-  const [target, setTarget] = createSignal<EditBufferRenderable>()
-  let anchor: Renderable | undefined
-  let source = ""
-  let items: string[] = []
-  let matches: string[] = []
-  let rows: { box: BoxRenderable; label: TextRenderable }[] = []
-  let selected = 0
-  let activeKey: string | undefined
-  let dismissed: string | undefined
-  let editing = false
-  let disposed = false
-  let rowSignature = ""
+  let editor: EditBufferRenderable | undefined;
+  const [target, setTarget] = createSignal<EditBufferRenderable>();
+  let anchor: Renderable | undefined;
+  let source = "";
+  let items: string[] = [];
+  let matches: string[] = [];
+  let rows: { box: BoxRenderable; label: TextRenderable }[] = [];
+  let selected = 0;
+  let activeKey: string | undefined;
+  let dismissed: string | undefined;
+  let editing = false;
+  let disposed = false;
+  let rowSignature = "";
 
   function currentTrigger() {
-    if (disposed || editing || !editor || editor.isDestroyed || !prompt.sessionID || prompt.mode !== "normal") return
-    if (ctx.renderer.currentFocusedEditor !== editor || editor.hasSelection()) return
-    const route = ctx.ui.router.current()
-    if (route.type !== "session" || route.sessionID !== prompt.sessionID || ctx.keymap.mode.current() !== "base") return
-    const before = editor.getTextRange(0, editor.cursorOffset)
+    if (disposed || editing || !editor || editor.isDestroyed || !prompt.sessionID || prompt.mode !== "normal") return;
+    if (ctx.renderer.currentFocusedEditor !== editor || editor.hasSelection()) return;
+    const route = ctx.ui.router.current();
+    if (route.type !== "session" || route.sessionID !== prompt.sessionID || ctx.keymap.mode.current() !== "base")
+      return;
+    const before = editor.getTextRange(0, editor.cursorOffset);
     // Completing in the middle of a line would leave part of the query behind.
-    const after = editor.plainText.slice(before.length)
-    if (after && !after.startsWith("\n")) return
-    const trigger = quoteTrigger(before)
-    if (trigger?.key === dismissed) return
-    return trigger
+    const after = editor.plainText.slice(before.length);
+    if (after && !after.startsWith("\n")) return;
+    const trigger = quoteTrigger(before);
+    if (trigger?.key === dismissed) return;
+    return trigger;
   }
 
   function position() {
-    if (!popup.visible || !anchor) return
+    if (!popup.visible || !anchor) return;
     // Reserve the two border rows separately from the eight-result cap.
-    const available = anchor.y - ctx.renderer.root.y - 2
-    const height = Math.min(8, Math.max(1, matches.length), available)
+    const available = anchor.y - ctx.renderer.root.y - 2;
+    const height = Math.min(8, Math.max(1, matches.length), available);
     if (height < 1) {
-      popup.visible = false
-      return
+      popup.visible = false;
+      return;
     }
-    popup.width = Math.max(1, Math.min(anchor.width, ctx.renderer.width - anchor.x))
-    popup.height = height + 2
-    popup.left = anchor.x - ctx.renderer.root.x
-    popup.top = anchor.y - ctx.renderer.root.y - height - 2
-    list.height = height
-    if (selected < list.scrollTop) list.scrollTo(selected)
-    else if (selected >= list.scrollTop + height) list.scrollTo(selected - height + 1)
+    popup.width = Math.max(1, Math.min(anchor.width, ctx.renderer.width - anchor.x));
+    popup.height = height + 2;
+    popup.left = anchor.x - ctx.renderer.root.x;
+    popup.top = anchor.y - ctx.renderer.root.y - height - 2;
+    list.height = height;
+    if (selected < list.scrollTop) list.scrollTo(selected);
+    else if (selected >= list.scrollTop + height) list.scrollTo(selected - height + 1);
   }
 
   function paint() {
-    if (!popup.visible) return
-    popup.backgroundColor = ctx.theme.background.raised.base
-    popup.borderColor = ctx.theme.border.base
-    list.backgroundColor = ctx.theme.background.raised.base
-    const signature = JSON.stringify(matches)
+    if (!popup.visible) return;
+    popup.backgroundColor = ctx.theme.background.raised.base;
+    popup.borderColor = ctx.theme.border.base;
+    list.backgroundColor = ctx.theme.background.raised.base;
+    const signature = JSON.stringify(matches);
     if (signature !== rowSignature || rows.length === 0) {
-      rowSignature = signature
-      for (const row of rows) row.box.destroyRecursively()
+      rowSignature = signature;
+      for (const row of rows) row.box.destroyRecursively();
       rows = (matches.length ? matches : ["No matching paragraphs"]).map((text, index) => {
         const box = new BoxRenderable(ctx.renderer, {
-          width: "100%", height: 1, flexShrink: 0, paddingLeft: 1, paddingRight: 1,
-          onMouseMove: () => { if (matches.length) { selected = index; paint() } },
-          onMouseDown: (event) => { event.preventDefault(); event.stopPropagation() },
-          onMouseUp: (event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            if (event.button !== 0 || !matches.length) return
-            selected = index
-            complete()
+          width: "100%",
+          height: 1,
+          flexShrink: 0,
+          paddingLeft: 1,
+          paddingRight: 1,
+          onMouseMove: () => {
+            if (matches.length) {
+              selected = index;
+              paint();
+            }
           },
-        })
+          onMouseDown: (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          },
+          onMouseUp: (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.button !== 0 || !matches.length) return;
+            selected = index;
+            complete();
+          },
+        });
         const label = new TextRenderable(ctx.renderer, {
-          width: "100%", height: 1, wrapMode: "none", truncate: true, selectable: false,
+          width: "100%",
+          height: 1,
+          wrapMode: "none",
+          truncate: true,
+          selectable: false,
           content: text.replace(/\s+/g, " ").trim(),
-        })
-        box.add(label)
-        list.add(box)
-        return { box, label }
-      })
+        });
+        box.add(label);
+        list.add(box);
+        return { box, label };
+      });
     }
     for (const [index, row] of rows.entries()) {
-      const focused = matches.length > 0 && index === selected
-      row.box.backgroundColor = focused ? ctx.theme.background.action.primary.focused : ctx.theme.background.raised.base
-      row.label.fg = focused ? ctx.theme.text.action.primary.focused : ctx.theme.text.base
+      const focused = matches.length > 0 && index === selected;
+      row.box.backgroundColor = focused
+        ? ctx.theme.background.action.primary.focused
+        : ctx.theme.background.raised.base;
+      row.label.fg = focused ? ctx.theme.text.action.primary.focused : ctx.theme.text.base;
     }
-    position()
+    position();
   }
 
   function refresh() {
-    if (disposed || editing) return
-    const trigger = currentTrigger()
+    if (disposed || editing) return;
+    const trigger = currentTrigger();
     if (!trigger) {
-      activeKey = undefined
-      popup.visible = false
-      return
+      activeKey = undefined;
+      popup.visible = false;
+      return;
     }
     if (activeKey !== trigger.key) {
-      selected = 0
-      activeKey = trigger.key
-      list.scrollTo(0)
+      selected = 0;
+      activeKey = trigger.key;
+      list.scrollTo(0);
     }
-    matches = filterParagraphs(items, trigger.query)
-    selected = Math.min(selected, Math.max(0, matches.length - 1))
-    popup.visible = true
-    paint()
+    matches = filterParagraphs(items, trigger.query);
+    selected = Math.min(selected, Math.max(0, matches.length - 1));
+    popup.visible = true;
+    paint();
   }
 
   function complete() {
-    const trigger = currentTrigger()
-    if (!trigger || !editor) return false
+    const trigger = currentTrigger();
+    if (!trigger || !editor) return false;
     // Recheck the editor synchronously so fast typing cannot insert stale results.
-    refresh()
-    const paragraph = matches[selected]
-    if (paragraph === undefined) return
-    const { row, col } = editor.logicalCursor
-    editing = true
+    refresh();
+    const paragraph = matches[selected];
+    if (paragraph === undefined) return;
+    const { row, col } = editor.logicalCursor;
+    editing = true;
     try {
       // Keep the existing >: deleting an entire line can also remove its
       // line-start marker in OpenTUI's edit buffer, collapsing a preceding blank.
-      editor.deleteRange(row, 1, row, col)
-      editor.insertText(blockquote(truncateParagraph(paragraph, maxQuoteChars)).slice(1) + "\n")
+      editor.deleteRange(row, 1, row, col);
+      editor.insertText(blockquote(truncateParagraph(paragraph, maxQuoteChars)).slice(1) + "\n");
     } finally {
-      editing = false
+      editing = false;
     }
-    dismissed = undefined
-    activeKey = undefined
-    popup.visible = false
+    dismissed = undefined;
+    activeKey = undefined;
+    popup.visible = false;
   }
 
   function move(delta: number) {
-    if (!currentTrigger()) return false
-    refresh()
-    if (!matches.length) return
-    selected = (selected + delta + matches.length) % matches.length
-    paint()
+    if (!currentTrigger()) return false;
+    refresh();
+    if (!matches.length) return;
+    selected = (selected + delta + matches.length) % matches.length;
+    paint();
   }
 
   function dismiss() {
-    const trigger = currentTrigger()
-    if (!trigger) return false
-    dismissed = trigger.key
-    popup.visible = false
+    const trigger = currentTrigger();
+    if (!trigger) return false;
+    dismissed = trigger.key;
+    popup.visible = false;
   }
 
   ctx.keymap.layer(() => ({
@@ -191,74 +218,79 @@ function mount(ctx: Plugin.Context, prompt: Prompt) {
     commands: [
       { id: "quick-quote.previous", title: "Previous quote", bind: "up", run: () => move(-1) },
       { id: "quick-quote.next", title: "Next quote", bind: "down", run: () => move(1) },
-      { id: "quick-quote.insert", title: "Insert quote", bind: "return", run: (_input, event) => {
-        if (!currentTrigger()) return false
-        event?.preventDefault()
-        event?.stopPropagation()
-        return complete()
-      } },
+      {
+        id: "quick-quote.insert",
+        title: "Insert quote",
+        bind: "return",
+        run: (_input, event) => {
+          if (!currentTrigger()) return false;
+          event?.preventDefault();
+          event?.stopPropagation();
+          return complete();
+        },
+      },
       { id: "quick-quote.dismiss", title: "Dismiss quotes", bind: "escape", run: dismiss },
     ],
-  }))
+  }));
 
   function detach() {
-    editor?.editBuffer.off("content-changed", refresh)
-    editor?.editBuffer.off("cursor-changed", refresh)
-    editor = undefined
-    setTarget(undefined)
-    anchor = undefined
-    dismissed = undefined
+    editor?.editBuffer.off("content-changed", refresh);
+    editor?.editBuffer.off("cursor-changed", refresh);
+    editor = undefined;
+    setTarget(undefined);
+    anchor = undefined;
+    dismissed = undefined;
   }
 
   function attach() {
-    if (disposed) return
+    if (disposed) return;
     if (!editor || editor.isDestroyed) {
-      detach()
+      detach();
       // The nearest shared ancestor is the prompt box. Stop before the app root.
       for (let parent = marker.parent; parent && parent !== ctx.renderer.root; parent = parent.parent) {
-        const candidate = findEditor(parent)
-        if (!candidate) continue
-        editor = candidate
-        anchor = parent
-        editor.editBuffer.on("content-changed", refresh)
-        editor.editBuffer.on("cursor-changed", refresh)
-        setTarget(editor)
-        break
+        const candidate = findEditor(parent);
+        if (!candidate) continue;
+        editor = candidate;
+        anchor = parent;
+        editor.editBuffer.on("content-changed", refresh);
+        editor.editBuffer.on("cursor-changed", refresh);
+        setTarget(editor);
+        break;
       }
     }
-    refresh()
+    refresh();
   }
 
   createEffect(() => {
-    const replies = latestReplies(prompt.sessionID ? ctx.data.session.message.list(prompt.sessionID) : [])
-    const signature = JSON.stringify(replies)
+    const replies = latestReplies(prompt.sessionID ? ctx.data.session.message.list(prompt.sessionID) : []);
+    const signature = JSON.stringify(replies);
     if (signature !== source) {
-      source = signature
-      items = replies.flatMap(paragraphs)
+      source = signature;
+      items = replies.flatMap(paragraphs);
     }
-    refresh()
-  })
+    refresh();
+  });
 
   onMount(() => {
-    ctx.renderer.root.add(popup)
-    attach()
-    ctx.renderer.on("focused_editor", attach)
+    ctx.renderer.root.add(popup);
+    attach();
+    ctx.renderer.on("focused_editor", attach);
     // Also follows layout changes and prompt remounts, like native autocomplete.
-    const timer = setInterval(attach, 50)
+    const timer = setInterval(attach, 50);
     onCleanup(() => {
-      disposed = true
-      clearInterval(timer)
-      ctx.renderer.off("focused_editor", attach)
-      detach()
-      popup.destroyRecursively()
-    })
-  })
-  return marker
+      disposed = true;
+      clearInterval(timer);
+      ctx.renderer.off("focused_editor", attach);
+      detach();
+      popup.destroyRecursively();
+    });
+  });
+  return marker;
 }
 
 export default Plugin.define({
   id: "npv12.opencode-quick-quote",
   setup(ctx) {
-    return ctx.ui.slot({ append: "prompt.footer", render: (prompt) => mount(ctx, prompt) })
+    return ctx.ui.slot({ append: "prompt.footer", render: (prompt) => mount(ctx, prompt) });
   },
-})
+});

@@ -16,18 +16,19 @@ Add to your OpenCode configuration at `~/.config/opencode/opencode.json`:
 
 ## Memory Files
 
-| File | Purpose |
-|------|---------|
-| `MEMORY.md` | Long-term memory (crucial facts, decisions, preferences) |
-| `IDENTITY.md` | AI identity (name, persona, behavioral rules) |
-| `USER.md` | User profile (name, preferences, context) |
-| `daily/YYYY-MM-DD.md` | Daily logs (day-to-day activities) |
+| File                       | Purpose                                                          |
+| -------------------------- | ---------------------------------------------------------------- |
+| `MEMORY.md`                | Long-term memory (crucial facts, decisions, preferences)         |
+| `IDENTITY.md`              | AI identity (name, persona, behavioral rules)                    |
+| `USER.md`                  | User profile (name, preferences, context)                        |
+| `daily/YYYY-MM-DD.md`      | Daily logs (day-to-day activities)                               |
 | `project/{folder-name}.md` | Project knowledge: features, capabilities, patterns, conventions |
-| `BOOTSTRAP.md` | First run setup instructions (deleted after setup) |
+| `BOOTSTRAP.md`             | First run setup instructions (deleted after setup)               |
 
 ### Project Memory
 
 Project memory automatically tracks knowledge about the current project:
+
 - **Features**: What the project does, main capabilities
 - **Conventions**: Coding standards, patterns specific to this project
 - **Gotchas**: Common mistakes, project-specific pitfalls
@@ -52,13 +53,13 @@ The plugin uses `Snowflake/snowflake-arctic-embed-m-v2.0` in FP32 mode. Queries 
 
 **Actions:**
 
-| Action | Description | Parameters |
-|--------|-------------|------------|
-| `read` | Read memory file | `target`: memory, identity, user, daily, project |
-| `write` | Write to memory file | `target`, `content`, `mode`: append/overwrite |
-| `edit` | Edit specific part of file (not daily) | `target`, `oldString`, `newString` |
-| `search` | Search memory files; `period` limits results to daily logs from that year/month | `query`, `max_results`, `period` (optional) |
-| `list` | List all files | - |
+| Action   | Description                                                                     | Parameters                                       |
+| -------- | ------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `read`   | Read memory file                                                                | `target`: memory, identity, user, daily, project |
+| `write`  | Write to memory file                                                            | `target`, `content`, `mode`: append/overwrite    |
+| `edit`   | Edit specific part of file (not daily)                                          | `target`, `oldString`, `newString`               |
+| `search` | Search memory files; `period` limits results to daily logs from that year/month | `query`, `max_results`, `period` (optional)      |
+| `list`   | List all files                                                                  | -                                                |
 
 **Examples:**
 
@@ -87,15 +88,16 @@ memory --action list
 
 The following files are **automatically injected** into every system prompt:
 
-| File | Auto-Injected | Access Method |
-|------|---------------|---------------|
-| `MEMORY.md` | ✅ Yes | Always available |
-| `IDENTITY.md` | ✅ Yes | Always available |
-| `USER.md` | ✅ Yes | Always available |
-| `daily/*.md` | ❌ No | Use `memory --action read --target daily` |
-| `project/*.md` | ❌ No | Use `memory --action read --target project` or `memory --action search --query <text>` |
+| File           | Auto-Injected | Access Method                                                                          |
+| -------------- | ------------- | -------------------------------------------------------------------------------------- |
+| `MEMORY.md`    | ✅ Yes        | Always available                                                                       |
+| `IDENTITY.md`  | ✅ Yes        | Always available                                                                       |
+| `USER.md`      | ✅ Yes        | Always available                                                                       |
+| `daily/*.md`   | ❌ No         | Use `memory --action read --target daily`                                              |
+| `project/*.md` | ❌ No         | Use `memory --action read --target project` or `memory --action search --query <text>` |
 
 **Why this distinction?**
+
 - **Global files** (MEMORY, IDENTITY, USER) are small, always relevant, and needed for consistent behavior
 - **Daily logs** are temporal and large - query only when needed
 - **Project memory** is searchable and should be queried explicitly to keep prompts focused

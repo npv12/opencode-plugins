@@ -25,7 +25,7 @@ function getModelCachePath(): string {
     "@huggingface",
     "transformers",
     ".cache",
-    ...EMBEDDING_MODEL_ID.split("/")
+    ...EMBEDDING_MODEL_ID.split("/"),
   );
 }
 
@@ -78,7 +78,7 @@ async function initEmbedder(): Promise<void> {
             if (retries > maxRetries) {
               throw new Error(
                 `Failed to load embedding model after ${maxRetries} retries. ` +
-                  `Model cache may be corrupted. Try: rm -rf node_modules/@huggingface/transformers/.cache`
+                  `Model cache may be corrupted. Try: rm -rf node_modules/@huggingface/transformers/.cache`,
               );
             }
             continue;
@@ -98,17 +98,11 @@ async function getEmbedder(): Promise<FeatureExtractionPipeline> {
   return embedder;
 }
 
-export function formatEmbeddingInput(
-  text: string,
-  task: EmbeddingTask
-): string {
+export function formatEmbeddingInput(text: string, task: EmbeddingTask): string {
   return task === "search_query" ? `${QUERY_PREFIX}${text}` : text;
 }
 
-export async function embedText(
-  text: string,
-  task: EmbeddingTask
-): Promise<number[]> {
+export async function embedText(text: string, task: EmbeddingTask): Promise<number[]> {
   const embedder = await getEmbedder();
   const output = await embedder(formatEmbeddingInput(text, task), {
     pooling: "cls",

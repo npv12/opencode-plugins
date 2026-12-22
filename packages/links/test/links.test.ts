@@ -24,8 +24,7 @@ type Message = Parameters<typeof extractLinks>[0][number];
 
 const user = (id: string, text: string, created = 1): Message => ({ id, type: "user", time: { created }, text });
 
-const labels = (text: string, kind: LinkKind) =>
-  extractLinks([user("u", text)])[kind].map((link) => link.label);
+const labels = (text: string, kind: LinkKind) => extractLinks([user("u", text)])[kind].map((link) => link.label);
 
 test("keeps GitHub issues, PRs, and Actions but skips code links", () => {
   const text = [
@@ -83,7 +82,11 @@ test("reads only visible message text", () => {
     content: [
       { type: "text", text: "See https://github.com/acme/app/pull/1?tab=readme" },
       { type: "text", text: "Again https://github.com/acme/app/pull/1" },
-      { type: "tool", name: "shell", state: { status: "completed", input: { cmd: "gh pr view https://github.com/acme/app/pull/2" } } },
+      {
+        type: "tool",
+        name: "shell",
+        state: { status: "completed", input: { cmd: "gh pr view https://github.com/acme/app/pull/2" } },
+      },
     ],
   };
   expect(extractLinks([message]).github.map((link) => link.label)).toEqual(["acme/app #1"]);
@@ -104,9 +107,7 @@ test("lists every invoked skill once, newest first", () => {
     {
       id: "a",
       type: "assistant",
-      content: [
-        { type: "tool", name: "skill", state: { status: "completed", input: { id: "code-review" } } },
-      ],
+      content: [{ type: "tool", name: "skill", state: { status: "completed", input: { id: "code-review" } } }],
     },
     { id: "s2", type: "skill", skill: "code-review", name: "code-review" },
   ];
@@ -164,10 +165,17 @@ test("labels issues and PRs using origin, named remotes, or the full repository"
       [[], "acme/app #42"],
       [[{ name: "origin", repo: "other/app" }], "acme/app #42"],
       [[{ name: "upstream", repo: "ACME/App" }], "upstream #42"],
-      [[{ name: "upstream", repo: "acme/app" }, { name: "origin", repo: "acme/app" }], "#42"],
+      [
+        [
+          { name: "upstream", repo: "acme/app" },
+          { name: "origin", repo: "acme/app" },
+        ],
+        "#42",
+      ],
     ] as const) {
       expect(linkRowParts(target, { title: "Fix the overflow" }, remotes)).toEqual({
-        id: expected, title: "Fix the overflow",
+        id: expected,
+        title: "Fix the overflow",
       });
       expect(linkRowParts(target, undefined, remotes)).toEqual({ label: expected });
     }
@@ -175,15 +183,19 @@ test("labels issues and PRs using origin, named remotes, or the full repository"
 });
 
 test("parses GitHub fetch and push remotes without duplicates", () => {
-  expect(parseGithubRemotes([
-    "origin\tgit@github.com:Acme/App.git (fetch)",
-    "origin\tgit@github.com:Acme/App.git (push)",
-    "upstream\thttps://github.com/other/app.git (fetch)",
-    "ssh\tssh://git@github.com/acme/ssh.git (fetch)",
-    "port\tssh://git@github.com:22/acme/port.git (fetch)",
-    "local\t/some/local/path (fetch)",
-    "external\thttps://gitlab.com/acme/app.git (fetch)",
-  ].join("\n"))).toEqual([
+  expect(
+    parseGithubRemotes(
+      [
+        "origin\tgit@github.com:Acme/App.git (fetch)",
+        "origin\tgit@github.com:Acme/App.git (push)",
+        "upstream\thttps://github.com/other/app.git (fetch)",
+        "ssh\tssh://git@github.com/acme/ssh.git (fetch)",
+        "port\tssh://git@github.com:22/acme/port.git (fetch)",
+        "local\t/some/local/path (fetch)",
+        "external\thttps://gitlab.com/acme/app.git (fetch)",
+      ].join("\n"),
+    ),
+  ).toEqual([
     { name: "origin", repo: "acme/app" },
     { name: "upstream", repo: "other/app" },
     { name: "ssh", repo: "acme/ssh" },
@@ -194,13 +206,16 @@ test("parses GitHub fetch and push remotes without duplicates", () => {
 test("deduplicates GitHub subpages and strips query strings and anchors", () => {
   const groups = extractLinks([
     user("u1", "https://github.com/acme/app/pull/42 https://github.com/acme/app/issues/7"),
-    user("u2", [
-      "https://github.com/Acme/App/pull/42/changes?x=1#diff",
-      "https://github.com/acme/app/pull/42/files",
-      "https://github.com/acme/app/issues/7/timeline",
-      "https://github.com/acme/app/actions/runs/99/job/123#step",
-      "https://github.com/acme/app/actions/runs/99",
-    ].join(" ")),
+    user(
+      "u2",
+      [
+        "https://github.com/Acme/App/pull/42/changes?x=1#diff",
+        "https://github.com/acme/app/pull/42/files",
+        "https://github.com/acme/app/issues/7/timeline",
+        "https://github.com/acme/app/actions/runs/99/job/123#step",
+        "https://github.com/acme/app/actions/runs/99",
+      ].join(" "),
+    ),
   ]);
   expect(groups.github.map((link) => link.url)).toEqual([
     "https://github.com/Acme/App/pull/42",
@@ -211,22 +226,28 @@ test("deduplicates GitHub subpages and strips query strings and anchors", () => 
 });
 
 test("identifies tickets independently of Jira path aliases and Linear slugs", () => {
-  const groups = extractLinks([user("u", [
-    "https://acme.atlassian.net/jira/browse/eng-12?x=1",
-    "https://acme.atlassian.net/browse/ENG-12",
-    "https://linear.app/acme/issue/ENG-42/old-title",
-    "https://linear.app/acme/issue/ENG-42/new-title",
-    "https://github.com/acme/app/issues/7#comment",
-    "https://github.com/acme/app/pull/8",
-    "https://github.com/acme/app/actions/runs/9",
-  ].join(" "))]);
+  const groups = extractLinks([
+    user(
+      "u",
+      [
+        "https://acme.atlassian.net/jira/browse/eng-12?x=1",
+        "https://acme.atlassian.net/browse/ENG-12",
+        "https://linear.app/acme/issue/ENG-42/old-title",
+        "https://linear.app/acme/issue/ENG-42/new-title",
+        "https://github.com/acme/app/issues/7#comment",
+        "https://github.com/acme/app/pull/8",
+        "https://github.com/acme/app/actions/runs/9",
+      ].join(" "),
+    ),
+  ]);
   expect(groups.jira).toHaveLength(1);
   expect(groups.linear).toHaveLength(1);
   expect(ticketIdentity(groups.jira[0]!)).toBe("https://acme.atlassian.net/browse/ENG-12");
   expect(ticketIdentity(groups.linear[0]!)).toBe("https://linear.app/acme/issue/ENG-42");
   expect(groups.github.map(ticketIdentity)).toEqual(["https://github.com/acme/app/issues/7", undefined, undefined]);
-  expect(ticketIdentity({ ...groups.github[0]!, url: "https://github.com/Acme/App/issues/7" }))
-    .toBe("https://github.com/acme/app/issues/7");
+  expect(ticketIdentity({ ...groups.github[0]!, url: "https://github.com/Acme/App/issues/7" })).toBe(
+    "https://github.com/acme/app/issues/7",
+  );
 });
 
 function memoryStorage() {
@@ -243,7 +264,14 @@ test("reads remotes from the session checkout and refreshes when switching sessi
   let sidebar!: (props: { sessionID: string }) => JSX.Element;
   for (const [index, directory] of directories.entries()) {
     execFileSync("git", ["init", "--quiet", directory]);
-    execFileSync("git", ["-C", directory, "remote", "add", index === 0 ? "origin" : "upstream", "git@github.com:acme/app.git"]);
+    execFileSync("git", [
+      "-C",
+      directory,
+      "remote",
+      "add",
+      index === 0 ? "origin" : "upstream",
+      "git@github.com:acme/app.git",
+    ]);
   }
   const context = {
     options: { githubStatus: false },
@@ -268,13 +296,23 @@ test("reads remotes from the session checkout and refreshes when switching sessi
     },
   } as unknown as import("@opencode/plugin/tui").Plugin.Context;
   const dispose = plugin.setup(context);
-  const setup = await testRender(() => sidebar({ get sessionID() { return sessionID(); } }), { width: 60, height: 20 });
+  const setup = await testRender(
+    () =>
+      sidebar({
+        get sessionID() {
+          return sessionID();
+        },
+      }),
+    { width: 60, height: 20 },
+  );
   try {
     await setup.waitForFrame((frame) => frame.includes("#123") && !frame.includes("acme/app"));
     setSessionID("upstream");
     await setup.waitForFrame((frame) => frame.includes("upstream #123"));
     setSessionID("origin");
-    await setup.waitForFrame((frame) => frame.includes("#123") && !frame.includes("upstream") && !frame.includes("acme/app"));
+    await setup.waitForFrame(
+      (frame) => frame.includes("#123") && !frame.includes("upstream") && !frame.includes("acme/app"),
+    );
   } finally {
     dispose();
     setup.renderer.destroy();
@@ -356,7 +394,15 @@ for (const url of [
       },
     } as unknown as import("@opencode/plugin/tui").Plugin.Context;
     const dispose = plugin.setup(context);
-    const setup = await testRender(() => sidebar({ get sessionID() { return sessionID(); } }), { width: 60, height: 20 });
+    const setup = await testRender(
+      () =>
+        sidebar({
+          get sessionID() {
+            return sessionID();
+          },
+        }),
+      { width: 60, height: 20 },
+    );
     const label = url.includes("github") ? "acme/app #123" : "ENG-123";
     try {
       await setup.renderOnce();
@@ -418,7 +464,10 @@ test("renders Actions with a distinct glyph and without a dismissal control", as
     const frame = setup.captureCharFrame();
     expect(frame).toContain("▶ acme/app Actions #123");
     expect(frame).not.toContain("×");
-    const action = setup.captureSpans().lines.flatMap((line) => line.spans).find((span) => span.text.includes("Actions #123"));
+    const action = setup
+      .captureSpans()
+      .lines.flatMap((line) => line.spans)
+      .find((span) => span.text.includes("Actions #123"));
     expect(action?.fg).toEqual(RGBA.fromHex("#fab387"));
   } finally {
     dispose();

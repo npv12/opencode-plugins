@@ -85,13 +85,7 @@ function mixColor(from: RGBA, to: RGBA, amount: number): RGBA {
   return RGBA.fromInts(mix(r1, r2), mix(g1, g2), mix(b1, b2), mix(a1, a2));
 }
 
-function ShimmerText(props: {
-  text: string;
-  active: boolean;
-  color: RGBA;
-  dim: RGBA;
-  onClick?: () => void;
-}) {
+function ShimmerText(props: { text: string; active: boolean; color: RGBA; dim: RGBA; onClick?: () => void }) {
   const [frame, setFrame] = createSignal(0);
   let timer: ReturnType<typeof setInterval> | undefined;
   const stop = () => {
@@ -228,7 +222,7 @@ export function outputChars(messages: CachedMessage[], cursor?: Position, cursor
   for (const [part, value] of (anchor?.content ?? []).entries()) {
     if (!isOutput(value)) continue;
     if (part < cursor.part && !cursor.offsets) continue;
-    total += Math.max(0, (value.text?.length ?? 0) - (part < cursor.part ? cursor.offsets?.[part] ?? 0 : 0));
+    total += Math.max(0, (value.text?.length ?? 0) - (part < cursor.part ? (cursor.offsets?.[part] ?? 0) : 0));
   }
   for (const message of remaining) total += charsOf(message);
   return total;
@@ -274,7 +268,8 @@ export function recapTranscript(
           index === anchorIndex &&
           anchorPart >= partsOf(message) &&
           (!anchor?.offsets || message.type !== "assistant")
-        ) continue;
+        )
+          continue;
       }
       const from = index === anchorIndex && !anchor?.offsets ? anchorPart : 0;
       let contributed = false;
@@ -282,7 +277,7 @@ export function recapTranscript(
       // only record of what the agent is doing between its visible answers.
       for (const [part, value] of (message.content ?? []).entries()) {
         if (part < from) continue;
-        const offset = index === anchorIndex && part < anchorPart ? anchor?.offsets?.[part] ?? 0 : 0;
+        const offset = index === anchorIndex && part < anchorPart ? (anchor?.offsets?.[part] ?? 0) : 0;
         const text = partText(value).slice(offset);
         if (!text.trim()) continue;
         if (value.type === "text") lines.push(`Assistant: ${clip(text, BLOCK_CHARS)}`);
@@ -329,7 +324,11 @@ function normalizeRecap(raw: string | undefined) {
 
 function recapFailure(error: unknown): { message: string; retryable: boolean; permanent: boolean } {
   if (typeof error === "string") {
-    return { message: error.trim() || "Unknown recap error", retryable: error.trim().startsWith("Model unavailable:"), permanent: false };
+    return {
+      message: error.trim() || "Unknown recap error",
+      retryable: error.trim().startsWith("Model unavailable:"),
+      permanent: false,
+    };
   }
   if (typeof error !== "object" || error === null) {
     return { message: "Unknown recap error", retryable: false, permanent: false };
@@ -341,19 +340,31 @@ function recapFailure(error: unknown): { message: string; retryable: boolean; pe
   const status = "status" in error && typeof error.status === "number" ? error.status : undefined;
   const cause = "cause" in error && error.cause != null ? recapFailure(error.cause) : undefined;
   const unavailable = message?.startsWith("Model unavailable:") ?? false;
-  const permanent = tag === "UnauthorizedError" ||
+  const permanent =
+    tag === "UnauthorizedError" ||
     (tag === "InvalidRequestError" && !unavailable) ||
-    (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429 && !(status === 400 && unavailable)) ||
+    (status !== undefined &&
+      status >= 400 &&
+      status < 500 &&
+      status !== 408 &&
+      status !== 429 &&
+      !(status === 400 && unavailable)) ||
     cause?.permanent === true;
-  const details = [message !== reason ? message : undefined, status === undefined ? undefined : `HTTP ${status}`, cause?.message]
-    .filter((value): value is string => Boolean(value));
+  const details = [
+    message !== reason ? message : undefined,
+    status === undefined ? undefined : `HTTP ${status}`,
+    cause?.message,
+  ].filter((value): value is string => Boolean(value));
   return {
     message: [...new Set(details)].join(": ") || message || tag || name || "Unknown recap error",
-    retryable: !permanent && (
-      unavailable || tag === "ServiceUnavailableError" || reason === "Transport" || name === "TimeoutError" ||
-      (status !== undefined && (status === 408 || status === 429 || (status >= 500 && status < 600))) ||
-      cause?.retryable === true
-    ),
+    retryable:
+      !permanent &&
+      (unavailable ||
+        tag === "ServiceUnavailableError" ||
+        reason === "Transport" ||
+        name === "TimeoutError" ||
+        (status !== undefined && (status === 408 || status === 429 || (status >= 500 && status < 600))) ||
+        cause?.retryable === true),
     permanent,
   };
 }
@@ -601,11 +612,10 @@ export function Controller(props: {
         return;
       }
       fail();
-    })()
-      .catch((error) => {
-        if (superseded()) return;
-        fail(error);
-      });
+    })().catch((error) => {
+      if (superseded()) return;
+      fail(error);
+    });
   };
 
   props.context.keymap.layer(() => {
@@ -621,8 +631,8 @@ export function Controller(props: {
           palette: true,
           enabled: Boolean(
             sessionID &&
-              !props.context.data.session.get(sessionID)?.parentID &&
-              !props.state.sessions[sessionID]?.loading,
+            !props.context.data.session.get(sessionID)?.parentID &&
+            !props.state.sessions[sessionID]?.loading,
           ),
           run: () => {
             if (sessionID) generate(sessionID, true);
@@ -635,9 +645,9 @@ export function Controller(props: {
           palette: true,
           enabled: Boolean(
             sessionID &&
-              (props.state.sessions[sessionID]?.text ||
-                props.state.sessions[sessionID]?.loading ||
-                props.state.sessions[sessionID]?.error),
+            (props.state.sessions[sessionID]?.text ||
+              props.state.sessions[sessionID]?.loading ||
+              props.state.sessions[sessionID]?.error),
           ),
           run: () => {
             if (sessionID) dismiss(sessionID);
@@ -721,9 +731,7 @@ export function View(props: { context: Plugin.Context; recap?: Recap }) {
                 if (event.button === 0) setExpanded((value) => !value);
               }}
             >
-              <text
-                fg={hovered() ? props.context.theme.text.base : props.context.theme.text.muted}
-              >
+              <text fg={hovered() ? props.context.theme.text.base : props.context.theme.text.muted}>
                 {expanded() ? "▴ less" : "▸ show more"}
               </text>
             </box>
@@ -751,13 +759,7 @@ export default {
     const disposeApp = context.ui.slot({
       append: "app",
       render: () => (
-        <Controller
-          context={context}
-          state={state}
-          update={update}
-          handled={handled}
-          updateHandled={updateHandled}
-        />
+        <Controller context={context} state={state} update={update} handled={handled} updateHandled={updateHandled} />
       ),
     });
     const disposeSidebar = context.ui.slot({

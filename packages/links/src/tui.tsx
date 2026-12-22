@@ -110,7 +110,10 @@ function prettySlug(value: string) {
   try {
     decoded = decodeURIComponent(value);
   } catch {}
-  return decoded.replace(/-[0-9a-f]{32}$/i, "").replace(/-/g, " ").trim();
+  return decoded
+    .replace(/-[0-9a-f]{32}$/i, "")
+    .replace(/-/g, " ")
+    .trim();
 }
 
 function decodedPath(url: URL) {
@@ -176,7 +179,9 @@ export function ticketIdentity(link: ExtractedLink): string | undefined {
 export function parseGithubRemotes(output: string): GithubRemote[] {
   const remotes: GithubRemote[] = [];
   for (const line of output.split("\n")) {
-    const match = line.match(/^(\S+)\s+(?:git@github\.com:|(?:https?|ssh|git):\/\/(?:[^/@]+@)?github\.com(?::\d+)?\/)([^/\s]+\/[^/\s]+?)\/?(?:\s|$)/i);
+    const match = line.match(
+      /^(\S+)\s+(?:git@github\.com:|(?:https?|ssh|git):\/\/(?:[^/@]+@)?github\.com(?::\d+)?\/)([^/\s]+\/[^/\s]+?)\/?(?:\s|$)/i,
+    );
     if (!match) continue;
     const remote = { name: match[1]!, repo: match[2]!.replace(/\.git$/i, "").toLowerCase() };
     if (!remotes.some((entry) => entry.name === remote.name && entry.repo === remote.repo)) remotes.push(remote);
@@ -215,11 +220,13 @@ export function extractLinks(messages: readonly CachedMessage[]): Record<LinkKin
           kind,
           url: url.href,
           label,
-          ...(kind === "github" ? {
-            repo: url.pathname.split("/").slice(1, 3).join("/"),
-            id: /\/(?:pull|issues)\/(\d+)$/.test(url.pathname) ? `#${url.pathname.split("/").at(-1)}` : undefined,
-            action: url.pathname.split("/")[3] === "actions",
-          } : {}),
+          ...(kind === "github"
+            ? {
+                repo: url.pathname.split("/").slice(1, 3).join("/"),
+                id: /\/(?:pull|issues)\/(\d+)$/.test(url.pathname) ? `#${url.pathname.split("/").at(-1)}` : undefined,
+                action: url.pathname.split("/")[3] === "actions",
+              }
+            : {}),
         });
       }
     }
@@ -301,9 +308,10 @@ async function fetchGithubInfo(url: string): Promise<GithubInfo | undefined> {
   const match = target.pathname.match(/^\/[^/]+\/[^/]+\/(pull|issues)\/\d+(?:[/?#]|$)/);
   if (!match) return undefined;
   const kind = match[1];
-  const stdout = kind === "pull"
-    ? await gh(["pr", "view", url, "--json", "state,mergedAt,isDraft,title"])
-    : await gh(["issue", "view", url, "--json", "state,stateReason,title"]);
+  const stdout =
+    kind === "pull"
+      ? await gh(["pr", "view", url, "--json", "state,mergedAt,isDraft,title"])
+      : await gh(["issue", "view", url, "--json", "state,stateReason,title"]);
   if (!stdout) return undefined;
   try {
     const data = JSON.parse(stdout) as {
@@ -348,11 +356,12 @@ function openablePath(path: string | undefined) {
 }
 
 function openTarget(target: string) {
-  const [command, args] = process.platform === "darwin"
-    ? ["open", [target]]
-    : process.platform === "win32"
-      ? ["cmd", ["/c", "start", "", target]]
-      : ["xdg-open", [target]];
+  const [command, args] =
+    process.platform === "darwin"
+      ? ["open", [target]]
+      : process.platform === "win32"
+        ? ["cmd", ["/c", "start", "", target]]
+        : ["xdg-open", [target]];
   try {
     spawn(command, args, { detached: true, stdio: "ignore" }).unref();
   } catch {}
@@ -397,18 +406,21 @@ function Links(props: {
   const statusEnabled = props.context.options?.githubStatus !== false;
   const [remotes, setRemotes] = createSignal<GithubRemote[]>([]);
   createEffect(() => {
-    const directory = props.context.data.session.get(props.sessionID)?.location.directory
-      ?? props.context.location?.directory
-      ?? props.context.data.location.default().directory;
+    const directory =
+      props.context.data.session.get(props.sessionID)?.location.directory ??
+      props.context.location?.directory ??
+      props.context.data.location.default().directory;
     setRemotes([]);
     let cancelled = false;
     execFile("git", ["-C", directory, "remote", "-v"], { timeout: 4_000 }, (error, stdout) => {
       if (!cancelled && !error) setRemotes(parseGithubRemotes(stdout));
     });
-    onCleanup(() => { cancelled = true; });
+    onCleanup(() => {
+      cancelled = true;
+    });
   });
   const currentKind = () => current() ?? "github";
-  const countOf = (kind: GroupKind) => kind === "skill" ? skills().length : groups()[kind].length;
+  const countOf = (kind: GroupKind) => (kind === "skill" ? skills().length : groups()[kind].length);
   const currentLinks = () => {
     const kind = current();
     return kind && kind !== "skill" ? groups()[kind] : [];
@@ -417,7 +429,9 @@ function Links(props: {
 
   createEffect(() => {
     if (!statusEnabled || current() !== "github") return;
-    const urls = visibleLinks(groups().github, expanded().has("github")).filter((link) => !link.action).map((link) => link.url);
+    const urls = visibleLinks(groups().github, expanded().has("github"))
+      .filter((link) => !link.action)
+      .map((link) => link.url);
     let cancelled = false;
     void Promise.all(urls.map(async (url) => [url, await githubInfo(url)] as const)).then((entries) => {
       if (cancelled) return;
@@ -427,7 +441,9 @@ function Links(props: {
         return next;
       });
     });
-    onCleanup(() => { cancelled = true; });
+    onCleanup(() => {
+      cancelled = true;
+    });
   });
 
   const toggle = (kind: GroupKind) => {
@@ -454,13 +470,15 @@ function Links(props: {
                   paddingRight={1}
                   backgroundColor={selected() ? GROUP_STYLE[kind].color : props.context.theme.background.raised.base}
                   onMouseOver={() => setHovered(kind)}
-                  onMouseOut={() => setHovered((value) => value === kind ? undefined : value)}
+                  onMouseOut={() => setHovered((value) => (value === kind ? undefined : value))}
                   onMouseUp={(event) => {
                     if (event.button === 0) setActive(kind);
                   }}
                 >
                   <text
-                    fg={selected() ? "#1e1e2e" : highlighted() ? GROUP_STYLE[kind].color : props.context.theme.text.muted}
+                    fg={
+                      selected() ? "#1e1e2e" : highlighted() ? GROUP_STYLE[kind].color : props.context.theme.text.muted
+                    }
                     attributes={TextAttributes.BOLD}
                   >
                     {GROUP_ICON[kind]} {countOf(kind)}
@@ -486,7 +504,9 @@ function Links(props: {
                       width="100%"
                       backgroundColor={hovered() === key() ? props.context.theme.background.raised.base : undefined}
                     >
-                      <text flexShrink={0} fg={props.context.theme.text.muted}>{file() ? "›" : "·"} </text>
+                      <text flexShrink={0} fg={props.context.theme.text.muted}>
+                        {file() ? "›" : "·"}{" "}
+                      </text>
                       <text
                         flexGrow={1}
                         flexShrink={1}
@@ -496,7 +516,7 @@ function Links(props: {
                         fg={props.context.theme.text.base}
                         attributes={hovered() === key() && file() ? TextAttributes.UNDERLINE : undefined}
                         onMouseOver={() => setHovered(key())}
-                        onMouseOut={() => setHovered((value) => value === key() ? undefined : value)}
+                        onMouseOut={() => setHovered((value) => (value === key() ? undefined : value))}
                         onMouseUp={(event) => {
                           if (event.button !== 0) return;
                           setHovered(undefined);
@@ -514,7 +534,7 @@ function Links(props: {
             <Show when={current() !== "skill"}>
               <For each={visibleLinks(currentLinks(), expanded().has(currentKind()))}>
                 {(link: ExtractedLink) => {
-                  const info = () => link.kind === "github" ? infos()[link.url] : undefined;
+                  const info = () => (link.kind === "github" ? infos()[link.url] : undefined);
                   const parts = () => linkRowParts(link, info(), remotes());
                   const ticketID = ticketIdentity(link);
                   const visual = () => {
@@ -528,7 +548,9 @@ function Links(props: {
                       width="100%"
                       backgroundColor={hovered() === link.url ? props.context.theme.background.raised.base : undefined}
                     >
-                      <text flexShrink={0} fg={visual().color}>{visual().glyph} </text>
+                      <text flexShrink={0} fg={visual().color}>
+                        {visual().glyph}{" "}
+                      </text>
                       <Show
                         when={parts().title}
                         fallback={
@@ -541,7 +563,7 @@ function Links(props: {
                             fg={link.action ? ACTION_STYLE.color : props.context.theme.text.base}
                             attributes={hovered() === link.url ? TextAttributes.UNDERLINE : undefined}
                             onMouseOver={() => setHovered(link.url)}
-                            onMouseOut={() => setHovered((value) => value === link.url ? undefined : value)}
+                            onMouseOut={() => setHovered((value) => (value === link.url ? undefined : value))}
                             onMouseUp={(event) => {
                               if (event.button !== 0) return;
                               setHovered(undefined);
@@ -557,7 +579,7 @@ function Links(props: {
                           fg={GROUP_STYLE.github.color}
                           attributes={hovered() === link.url ? TextAttributes.UNDERLINE : undefined}
                           onMouseOver={() => setHovered(link.url)}
-                          onMouseOut={() => setHovered((value) => value === link.url ? undefined : value)}
+                          onMouseOut={() => setHovered((value) => (value === link.url ? undefined : value))}
                           onMouseUp={(event) => {
                             if (event.button !== 0) return;
                             setHovered(undefined);
@@ -588,7 +610,9 @@ function Links(props: {
                             props.dismiss(props.sessionID, ticketID!);
                             setHovered(undefined);
                           }}
-                        >{" ×"}</text>
+                        >
+                          {" ×"}
+                        </text>
                       </Show>
                     </box>
                   );
@@ -601,12 +625,14 @@ function Links(props: {
                 width="100%"
                 backgroundColor={hovered() === moreKey() ? props.context.theme.background.raised.base : undefined}
                 onMouseOver={() => setHovered(moreKey())}
-                onMouseOut={() => setHovered((value) => value === moreKey() ? undefined : value)}
+                onMouseOut={() => setHovered((value) => (value === moreKey() ? undefined : value))}
                 onMouseUp={(event) => {
                   if (event.button === 0) toggle(currentKind());
                 }}
               >
-                <text flexShrink={0} fg={props.context.theme.text.muted}>{expanded().has(currentKind()) ? "▴" : "▸"} </text>
+                <text flexShrink={0} fg={props.context.theme.text.muted}>
+                  {expanded().has(currentKind()) ? "▴" : "▸"}{" "}
+                </text>
                 <text fg={hovered() === moreKey() ? props.context.theme.text.base : props.context.theme.text.muted}>
                   {expanded().has(currentKind()) ? "less" : `${countOf(currentKind()) - MAX_ROWS_PER_GROUP} more`}
                 </text>
@@ -623,10 +649,11 @@ export default {
   id: "npv12.links",
   setup(context: Plugin.Context) {
     const [hidden, updateHidden] = context.storage.memory<Record<string, string[]>>("hidden-tickets", { initial: {} });
-    const dismiss = (sessionID: string, ticketID: string) => updateHidden((draft) => {
-      const tickets = draft[sessionID] ??= [];
-      if (!tickets.includes(ticketID)) tickets.push(ticketID);
-    });
+    const dismiss = (sessionID: string, ticketID: string) =>
+      updateHidden((draft) => {
+        const tickets = (draft[sessionID] ??= []);
+        if (!tickets.includes(ticketID)) tickets.push(ticketID);
+      });
     const dispose = context.ui.slot({
       append: "sidebar.content",
       render: (props) => <Links context={context} sessionID={props.sessionID} hidden={hidden} dismiss={dismiss} />,

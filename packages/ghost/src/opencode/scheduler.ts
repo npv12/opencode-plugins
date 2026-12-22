@@ -32,9 +32,13 @@ export class PredictionScheduler {
 
   schedule(current) {
     if (this.#disposed) return;
-    const blank = current.prefix === '' && current.context !== '[]' && !current.running;
-    if (!this.#options.automatic || !this.#controller.needsRequest || !current.requestable
-      || (!blank && Array.from(current.prefix.trim()).length < 3)) {
+    const blank = current.prefix === "" && current.context !== "[]" && !current.running;
+    if (
+      !this.#options.automatic ||
+      !this.#controller.needsRequest ||
+      !current.requestable ||
+      (!blank && Array.from(current.prefix.trim()).length < 3)
+    ) {
       this.cancelAutomatic();
       return;
     }
@@ -42,15 +46,18 @@ export class PredictionScheduler {
     if (this.#timer !== undefined && this.#key === key) return;
     this.cancelAutomatic();
     this.#key = key;
-    this.#timer = this.#clock.setTimeout(() => {
-      this.#timer = undefined;
-      this.#run(() => {
-        const latest = this.#snapshot();
-        this.#controller.update(latest);
-        if (snapshotKey(latest) !== key || !this.#controller.needsRequest) return;
-        this.#request(latest, false);
-      });
-    }, Math.max(this.#options.debounceMs, this.#nextRequestAt - this.#clock.now()));
+    this.#timer = this.#clock.setTimeout(
+      () => {
+        this.#timer = undefined;
+        this.#run(() => {
+          const latest = this.#snapshot();
+          this.#controller.update(latest);
+          if (snapshotKey(latest) !== key || !this.#controller.needsRequest) return;
+          this.#request(latest, false);
+        });
+      },
+      Math.max(this.#options.debounceMs, this.#nextRequestAt - this.#clock.now()),
+    );
   }
 
   requestManual(sessionID) {
@@ -73,7 +80,7 @@ export class PredictionScheduler {
 
   #request(snapshot, manual) {
     this.#nextRequestAt = this.#clock.now() + this.#options.cooldownMs;
-    const source = `${manual ? 'manual' : 'prediction'}:${++this.#serial}`;
+    const source = `${manual ? "manual" : "prediction"}:${++this.#serial}`;
     void this.#controller.request(snapshot, source, { manual }).catch(this.#onFailure);
   }
 

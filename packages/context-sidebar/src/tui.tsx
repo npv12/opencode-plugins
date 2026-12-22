@@ -51,7 +51,9 @@ function View(props: { context: Plugin.Context; sessionID: string }) {
     const messages = sessionMessages();
     return calculateUsage(messages, session()?.revert?.messageID, models(), session()?.model);
   });
-  const cacheHitPercent = createMemo(() => calculateCacheHitPercent(historicalMessages(), session()?.revert?.messageID));
+  const cacheHitPercent = createMemo(() =>
+    calculateCacheHitPercent(historicalMessages(), session()?.revert?.messageID),
+  );
 
   const percent = createMemo(() => {
     const state = usage();

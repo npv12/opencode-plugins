@@ -64,18 +64,18 @@ The server entry is a no-op; OpenCode automatically loads the `./tui` entry. For
 
 Options go in the object form of a plugin entry, in `cli.json` (TUI config) or `opencode.jsonc`:
 
-| Option       | Type     | Default                         | Description                              |
-| ------------ | -------- | ------------------------------- | ---------------------------------------- |
-| `model`      | `string` | `"opencode-go/hy4-flash#none"`  | OpenCode `provider/model#variant` select |
+| Option  | Type     | Default                        | Description                              |
+| ------- | -------- | ------------------------------ | ---------------------------------------- |
+| `model` | `string` | `"opencode-go/hy4-flash#none"` | OpenCode `provider/model#variant` select |
 
 ```jsonc
 {
   "plugins": [
     {
       "package": "@npv12/opencode-recap",
-      "options": { "model": "amazon-bedrock/claude-haiku-4-5" }
-    }
-  ]
+      "options": { "model": "amazon-bedrock/claude-haiku-4-5" },
+    },
+  ],
 }
 ```
 
@@ -83,10 +83,10 @@ The model ID may contain `/`, and `#variant` is optional. Invalid selectors fail
 
 ## Commands
 
-| Command                | Where        | Effect                                    |
-| ---------------------- | ------------ | ----------------------------------------- |
-| Generate session recap | Palette (`ctrl+p`), clicking the header | Generates a fresh recap |
-| Dismiss session recap  | Palette (`ctrl+p`) | Cancels any attempt and clears the text |
+| Command                | Where                                   | Effect                                  |
+| ---------------------- | --------------------------------------- | --------------------------------------- |
+| Generate session recap | Palette (`ctrl+p`), clicking the header | Generates a fresh recap                 |
+| Dismiss session recap  | Palette (`ctrl+p`)                      | Cancels any attempt and clears the text |
 
 ## Local development
 

@@ -1,9 +1,7 @@
 import { MemoryManager } from "./MemoryManager";
 import { MEMORY_AWARENESS_INSTRUCTIONS } from "./memoryInstructions";
 
-const BOOTSTRAP_TEMPLATE = (
-  bootstrapPath: string
-) => `# BOOTSTRAP.md - First Time Setup
+const BOOTSTRAP_TEMPLATE = (bootstrapPath: string) => `# BOOTSTRAP.md - First Time Setup
 
 **IMPORTANT:** First setup must be done in OpenCode **build mode** (not plan mode). AI cannot write files in plan mode.
 
@@ -119,22 +117,10 @@ export class BootstrapManager {
 
   private copyTemplates(): void {
     const bootstrapPath = this.memoryManager.getBootstrapPath();
-    this.memoryManager.writeFile(
-      bootstrapPath,
-      BOOTSTRAP_TEMPLATE(bootstrapPath)
-    );
-    this.memoryManager.writeFile(
-      this.memoryManager.getMemoryPath(),
-      MEMORY_TEMPLATE
-    );
-    this.memoryManager.writeFile(
-      this.memoryManager.getIdentityPath(),
-      IDENTITY_TEMPLATE
-    );
-    this.memoryManager.writeFile(
-      this.memoryManager.getUserPath(),
-      USER_TEMPLATE
-    );
+    this.memoryManager.writeFile(bootstrapPath, BOOTSTRAP_TEMPLATE(bootstrapPath));
+    this.memoryManager.writeFile(this.memoryManager.getMemoryPath(), MEMORY_TEMPLATE);
+    this.memoryManager.writeFile(this.memoryManager.getIdentityPath(), IDENTITY_TEMPLATE);
+    this.memoryManager.writeFile(this.memoryManager.getUserPath(), USER_TEMPLATE);
   }
 
   isBootstrapNeeded(): boolean {

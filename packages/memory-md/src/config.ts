@@ -25,9 +25,7 @@ export function getCurrentProjectName(): string | null {
   }
 }
 
-export function getProjectNameFromDirectory(
-  directory?: string | null
-): string | null {
+export function getProjectNameFromDirectory(directory?: string | null): string | null {
   if (!directory) return null;
   const trimmed = directory.replace(/[\\/]+$/, "");
   if (!trimmed) return null;

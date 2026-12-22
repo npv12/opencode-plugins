@@ -6,18 +6,8 @@ import { chunkMarkdown } from "./chunker";
 import { ensureDir, getMemoryDir } from "./config";
 import { embedText } from "./embedding";
 import { gitCommit } from "./git";
-import {
-  extractTimestamps,
-  removeTimestampEntries,
-} from "./timestampParser";
-import type {
-  ContextFile,
-  FileEntry,
-  GroupedFiles,
-  MemoryConfig,
-  MonthGroup,
-  SemanticSearchResult,
-} from "./types";
+import { extractTimestamps, removeTimestampEntries } from "./timestampParser";
+import type { ContextFile, FileEntry, GroupedFiles, MemoryConfig, MonthGroup, SemanticSearchResult } from "./types";
 import { checkLineLimit } from "./validation";
 import { clearIndexes, upsertFile } from "./vector-store";
 
@@ -30,8 +20,7 @@ interface FileList {
 // Queue for serializing embedding operations to avoid Bun NAPI concurrency issues
 class EmbeddingQueue {
   private queue: Array<
-    | { filePath: string; content: string }
-    | { filesForReindex: () => Array<{ filePath: string; content: string }> }
+    { filePath: string; content: string } | { filesForReindex: () => Array<{ filePath: string; content: string }> }
   > = [];
   private isProcessing = false;
   private isExiting = false;
@@ -59,9 +48,7 @@ class EmbeddingQueue {
     });
   }
 
-  reindex(
-    filesForReindex: () => Array<{ filePath: string; content: string }>
-  ): void {
+  reindex(filesForReindex: () => Array<{ filePath: string; content: string }>): void {
     this.queue.push({ filesForReindex });
     this.processNext().catch((err) => {
       console.error("[embedding] Queue processing error:", err);
@@ -93,7 +80,7 @@ class EmbeddingQueue {
           // Vector store not initialized, silently ignore
         } else {
           console.error(
-            `[embedding] Failed to ${"filePath" in item ? `embed ${item.filePath}` : "reindex"}: ${errMsg}`
+            `[embedding] Failed to ${"filePath" in item ? `embed ${item.filePath}` : "reindex"}: ${errMsg}`,
           );
         }
       }
@@ -124,8 +111,7 @@ export class MemoryManager {
   constructor(config: MemoryConfig) {
     this.config = config;
     this.dailyDir = path.join(config.memoryDir, "daily");
-    this.projectDir =
-      config.projectDir || path.join(config.memoryDir, "project");
+    this.projectDir = config.projectDir || path.join(config.memoryDir, "project");
   }
 
   ensureDirectories(): void {
@@ -162,11 +148,7 @@ export class MemoryManager {
     return path.join(this.dailyDir, `${date}.md`);
   }
 
-  getPathForTarget(
-    target: string,
-    date?: string,
-    projectName?: string
-  ): { filePath: string; displayName: string } {
+  getPathForTarget(target: string, date?: string, projectName?: string): { filePath: string; displayName: string } {
     switch (target) {
       case "memory":
         return { filePath: this.getMemoryPath(), displayName: "MEMORY.md" };
@@ -184,9 +166,7 @@ export class MemoryManager {
       case "project": {
         const targetProject = projectName ?? this.getCurrentProjectName();
         if (!targetProject) {
-          throw new Error(
-            "Project name not available. Set current working directory or provide project name."
-          );
+          throw new Error("Project name not available. Set current working directory or provide project name.");
         }
         return {
           filePath: this.getProjectPath(targetProject),
@@ -230,9 +210,7 @@ export class MemoryManager {
 
     const matches = content.split(oldString).length - 1;
     if (matches > 1) {
-      throw new Error(
-        `Found ${matches} occurrences of oldString, expected exactly 1`
-      );
+      throw new Error(`Found ${matches} occurrences of oldString, expected exactly 1`);
     }
 
     const updatedContent = content.replace(oldString, newString);
@@ -242,17 +220,8 @@ export class MemoryManager {
     gitCommit(`Edit ${path.basename(filePath)}`);
   }
 
-  async deleteByTimestamp(
-    target: string,
-    timestamp: string,
-    date?: string,
-    projectName?: string
-  ): Promise<string> {
-    const { filePath, displayName } = this.getPathForTarget(
-      target,
-      date,
-      projectName
-    );
+  async deleteByTimestamp(target: string, timestamp: string, date?: string, projectName?: string): Promise<string> {
+    const { filePath, displayName } = this.getPathForTarget(target, date, projectName);
     const content = this.readFile(filePath);
 
     if (!content) {
@@ -326,15 +295,9 @@ export class MemoryManager {
     return files;
   }
 
-  async semanticSearch(
-    query: string,
-    maxResults: number = 20,
-    period?: string
-  ): Promise<SemanticSearchResult[]> {
+  async semanticSearch(query: string, maxResults: number = 20, period?: string): Promise<SemanticSearchResult[]> {
     const queryVector = await embedText(query, "search_query");
-    const results = await import("./vector-store.js").then((m) =>
-      m.semanticSearch(queryVector, maxResults, period)
-    );
+    const results = await import("./vector-store.js").then((m) => m.semanticSearch(queryVector, maxResults, period));
 
     return results;
   }
@@ -349,9 +312,7 @@ export class MemoryManager {
 
   listFiles(): FileList {
     return {
-      root: this.readDirFiles(this.config.memoryDir).filter(
-        (f) => f !== "BOOTSTRAP.md"
-      ),
+      root: this.readDirFiles(this.config.memoryDir).filter((f) => f !== "BOOTSTRAP.md"),
       daily: this.readDirFiles(this.dailyDir),
       project: this.readDirFiles(this.projectDir),
     };
@@ -387,20 +348,14 @@ export class MemoryManager {
       this.embedAndIndex(filePath, content);
     }
 
-    console.log(
-      `[embedding] Queued ${filesToEmbed.length} files for background indexing`
-    );
+    console.log(`[embedding] Queued ${filesToEmbed.length} files for background indexing`);
   }
 
   reindex(): void {
     embeddingQueue.reindex(() => this.existingFiles());
   }
 
-  private createFileEntry(
-    fileName: string,
-    filePath: string,
-    prefix: string = ""
-  ): FileEntry {
+  private createFileEntry(fileName: string, filePath: string, prefix: string = ""): FileEntry {
     const content = this.readFile(filePath);
     const timestamps = content ? extractTimestamps(content) : [];
     return { name: prefix ? `${prefix}/${fileName}` : fileName, timestamps };
@@ -410,14 +365,10 @@ export class MemoryManager {
     const { root, daily, project } = this.listFiles();
 
     // Create root file entries
-    const rootFiles = root.map((file) =>
-      this.createFileEntry(file, path.join(this.config.memoryDir, file))
-    );
+    const rootFiles = root.map((file) => this.createFileEntry(file, path.join(this.config.memoryDir, file)));
 
     // Create project file entries
-    const projectFiles = project.map((file) =>
-      this.createFileEntry(file, path.join(this.projectDir, file))
-    );
+    const projectFiles = project.map((file) => this.createFileEntry(file, path.join(this.projectDir, file)));
 
     // Group daily files by month
     const monthlyMap = new Map<string, FileEntry[]>();
@@ -425,11 +376,7 @@ export class MemoryManager {
     for (const file of daily) {
       const dateStr = file.replace(".md", "");
       const month = dateStr.slice(0, 7);
-      const entry = this.createFileEntry(
-        file,
-        path.join(this.dailyDir, file),
-        "daily"
-      );
+      const entry = this.createFileEntry(file, path.join(this.dailyDir, file), "daily");
 
       if (!monthlyMap.has(month)) {
         monthlyMap.set(month, []);
@@ -464,9 +411,7 @@ export class MemoryManager {
     });
 
     for (const file of filteredDaily) {
-      result.push(
-        this.createFileEntry(file, path.join(this.dailyDir, file), "daily")
-      );
+      result.push(this.createFileEntry(file, path.join(this.dailyDir, file), "daily"));
     }
 
     return result;

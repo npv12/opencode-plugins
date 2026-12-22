@@ -16,10 +16,7 @@ const context = {
 const long = Array.from({ length: 40 }, () => "word").join(" ");
 
 test("collapses a long recap to three lines with a show more row", async () => {
-  const setup = await testRender(
-    () => <View context={context} recap={{ text: long }} />,
-    { width: 40, height: 16 },
-  );
+  const setup = await testRender(() => <View context={context} recap={{ text: long }} />, { width: 40, height: 16 });
   try {
     const frame = await setup.waitForFrame((text) => text.includes("show more"));
     expect(frame).not.toContain("less");

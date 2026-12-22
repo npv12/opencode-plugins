@@ -47,15 +47,21 @@ const assistant = (text: string, id = "a", created = clock + 1) => ({
   content: [{ type: "reasoning", text }],
 });
 
-async function mount(options: {
-  cache?: Message[];
-  state?: Props["state"];
-  handled?: Props["handled"];
-  model?: Record<string, unknown>;
-  generate?: Generate;
-  parentID?: string;
-  write?: (mutate: Parameters<Props["updateHandled"]>[0], state: Props["state"], handled: Props["handled"]) => Promise<void>;
-} = {}) {
+async function mount(
+  options: {
+    cache?: Message[];
+    state?: Props["state"];
+    handled?: Props["handled"];
+    model?: Record<string, unknown>;
+    generate?: Generate;
+    parentID?: string;
+    write?: (
+      mutate: Parameters<Props["updateHandled"]>[0],
+      state: Props["state"],
+      handled: Props["handled"],
+    ) => Promise<void>;
+  } = {},
+) {
   const cache = options.cache ?? [];
   const state = options.state ?? { sessions: {} };
   const handled = options.handled ?? { sessions: {} };
@@ -78,31 +84,47 @@ async function mount(options: {
         expect(type).toBe("session.step.ended");
         step = handler;
         subscribed = true;
-        return () => { subscribed = false; };
+        return () => {
+          subscribed = false;
+        };
       },
     },
     ui: { router: { current: () => ({ type: "session", sessionID: "root" }) } },
-    keymap: { layer: (input: typeof layer) => { layer = input; } },
-    client: { generate: { text: options.generate ?? ((input, requestOptions) => {
-      const signal = requestOptions?.signal;
-      if (!signal) throw new Error("Generation must receive a cancellation signal");
-      const result = deferred<Awaited<ReturnType<Generate>>>();
-      calls.push({ input, signal, result });
-      signal.addEventListener("abort", () => result.reject(signal.reason), { once: true });
-      return result.promise;
-    }) satisfies Generate } },
-  } as unknown as Props["context"];
-  const setup = await testRender(() => Controller({
-    context,
-    state,
-    handled,
-    update: (mutate) => mutate(state),
-    updateHandled: (mutate) => {
-      if (options.write) return options.write(mutate, state, handled);
-      mutate(handled);
-      return Promise.resolve();
+    keymap: {
+      layer: (input: typeof layer) => {
+        layer = input;
+      },
     },
-  }), { width: 20, height: 5 });
+    client: {
+      generate: {
+        text:
+          options.generate ??
+          (((input, requestOptions) => {
+            const signal = requestOptions?.signal;
+            if (!signal) throw new Error("Generation must receive a cancellation signal");
+            const result = deferred<Awaited<ReturnType<Generate>>>();
+            calls.push({ input, signal, result });
+            signal.addEventListener("abort", () => result.reject(signal.reason), { once: true });
+            return result.promise;
+          }) satisfies Generate),
+      },
+    },
+  } as unknown as Props["context"];
+  const setup = await testRender(
+    () =>
+      Controller({
+        context,
+        state,
+        handled,
+        update: (mutate) => mutate(state),
+        updateHandled: (mutate) => {
+          if (options.write) return options.write(mutate, state, handled);
+          mutate(handled);
+          return Promise.resolve();
+        },
+      }),
+    { width: 20, height: 5 },
+  );
   cleanup.push(() => setup.renderer.destroy());
   expect(subscribed).toBe(true);
   return {
@@ -302,7 +324,9 @@ test("tool inputs are included without outputs and do not trip the character thr
 test("a tool input becomes eligible after parsing rather than being skipped by its old anchor", async () => {
   const env = await mount();
   const entry: Message = {
-    id: "a", type: "assistant", time: { created: clock + 1 },
+    id: "a",
+    type: "assistant",
+    time: { created: clock + 1 },
     content: [
       { type: "text", text: "Inspecting the entry." },
       { type: "tool", name: "read", state: { status: "streaming", input: '{"path":' } },
@@ -369,7 +393,11 @@ test("generation failure preserves the displayed recap and exposes the reason", 
   env.command("session.recap");
   env.calls[1]!.result.reject(new Error("provider model unavailable"));
   await settle();
-  expect(env.state.sessions.root).toEqual({ text: "Previous recap.", loading: false, error: "provider model unavailable" });
+  expect(env.state.sessions.root).toEqual({
+    text: "Previous recap.",
+    loading: false,
+    error: "provider model unavailable",
+  });
   expect(env.handled.sessions.root).toEqual(anchor);
   env.command("session.recap");
   expect(env.state.sessions.root?.error).toBeUndefined();
@@ -383,13 +411,16 @@ test.each([
   let calls = 0;
   const client = OpenCode.make({
     baseUrl: "https://recap.test",
-    fetch: Object.assign(async () => {
-      calls++;
-      return new Response(JSON.stringify({ _tag: tag, message: "provider model unavailable" }), {
-        status,
-        headers: { "content-type": "application/json" },
-      });
-    }, { preconnect: globalThis.fetch.preconnect }),
+    fetch: Object.assign(
+      async () => {
+        calls++;
+        return new Response(JSON.stringify({ _tag: tag, message: "provider model unavailable" }), {
+          status,
+          headers: { "content-type": "application/json" },
+        });
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ),
   });
   const env = await mount({
     generate: client.generate.text,
@@ -401,7 +432,8 @@ test.each([
   await settle();
   expect(calls).toBe(attempts);
   expect(env.state.sessions.root).toEqual({
-    text: "Previous recap.", loading: false,
+    text: "Previous recap.",
+    loading: false,
     error: attempts === 1 ? "provider model unavailable" : "Failed after 4 attempts: provider model unavailable",
   });
   expect(env.handled.sessions.root).toEqual({ messageID: "older", part: 1 });
@@ -447,12 +479,16 @@ test.each([
   const message = "Model unavailable: openai/gpt-6-luna";
   const client = OpenCode.make({
     baseUrl: "https://recap.test",
-    fetch: Object.assign(async () => {
-      calls++;
-      return new Response(JSON.stringify({ _tag: tag, message }), {
-        status, headers: { "content-type": "application/json" },
-      });
-    }, { preconnect: globalThis.fetch.preconnect }),
+    fetch: Object.assign(
+      async () => {
+        calls++;
+        return new Response(JSON.stringify({ _tag: tag, message }), {
+          status,
+          headers: { "content-type": "application/json" },
+        });
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ),
   });
   const env = await mount({ generate: client.generate.text });
   env.cache.push(assistant("Work to summarize."));
@@ -474,27 +510,35 @@ test.each([
   let calls = 0;
   const client = OpenCode.make({
     baseUrl: "https://recap.test",
-    fetch: Object.assign(async () => {
-      calls++;
-      return new Response("EXCLUDED_RESPONSE_BODY", { status });
-    }, { preconnect: globalThis.fetch.preconnect }),
+    fetch: Object.assign(
+      async () => {
+        calls++;
+        return new Response("EXCLUDED_RESPONSE_BODY", { status });
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ),
   });
   const env = await mount({ generate: client.generate.text });
   env.cache.push(assistant("Work to summarize."));
   env.command("session.recap");
   await settle();
   expect(calls).toBe(attempts);
-  expect(env.state.sessions.root?.error).toBe(attempts === 1 ? `HTTP ${status}` : `Failed after 4 attempts: HTTP ${status}`);
+  expect(env.state.sessions.root?.error).toBe(
+    attempts === 1 ? `HTTP ${status}` : `Failed after 4 attempts: HTTP ${status}`,
+  );
 });
 
 test("nested SDK transport failures report their cause rather than the generic wrapper", async () => {
   let calls = 0;
   const client = OpenCode.make({
     baseUrl: "https://recap.test",
-    fetch: Object.assign(async () => {
-      calls++;
-      throw new Error("Connection refused", { cause: new Error("ECONNREFUSED") });
-    }, { preconnect: globalThis.fetch.preconnect }),
+    fetch: Object.assign(
+      async () => {
+        calls++;
+        throw new Error("Connection refused", { cause: new Error("ECONNREFUSED") });
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ),
   });
   const env = await mount({ generate: client.generate.text });
   env.cache.push(assistant("Work to summarize."));
@@ -509,7 +553,8 @@ test("a permanent nested cause overrides a transient wrapper", async () => {
   env.cache.push(assistant("Work to summarize."));
   env.command("session.recap");
   env.calls[0]!.result.reject({
-    _tag: "ServiceUnavailableError", message: "Model unavailable: openai/gpt-6-luna",
+    _tag: "ServiceUnavailableError",
+    message: "Model unavailable: openai/gpt-6-luna",
     cause: { _tag: "UnauthorizedError", message: "Sign in again" },
   });
   await settle();
@@ -565,7 +610,9 @@ test("each timeout retry gets a fresh deadline and exhaustion does not start an 
   }
   expect(env.calls).toHaveLength(4);
   expect(env.state.sessions.root).toEqual({
-    text: "Previous recap.", loading: false, error: "Failed after 4 attempts: Request timed out",
+    text: "Previous recap.",
+    loading: false,
+    error: "Failed after 4 attempts: Request timed out",
   });
   expect(env.handled.sessions.root).toEqual({ messageID: "older", part: 1 });
   expect(retryWait.mock.calls.every(([, , options]) => options?.signal?.aborted === false)).toBe(true);
@@ -594,33 +641,36 @@ test("final failure preserves output counted during retries for the next automat
   expect(env.calls).toHaveLength(5);
 });
 
-test.each(["dismiss", "unmount", "replace"])("%s cancels a real pending retry delay without showing cancellation", async (action) => {
-  retryWait.mockRestore();
-  const env = await mount();
-  env.cache.push(assistant("Work to summarize."));
-  env.command("session.recap");
-  env.calls[0]!.result.reject({ _tag: "ServiceUnavailableError", message: "Busy" });
-  await settle();
-  expect(env.calls).toHaveLength(1);
-  expect(env.state.sessions.root?.loading).toBe(true);
-  if (action === "unmount") env.close();
-  else {
-    env.command("session.recap.dismiss");
-    if (action === "replace") env.command("session.recap");
-  }
-  await settle();
-  expect(env.calls).toHaveLength(action === "replace" ? 2 : 1);
-  expect(env.state.sessions.root?.error).toBeUndefined();
-  expect(env.handled.sessions.root).toBeUndefined();
-  if (action === "replace") {
-    expect(env.calls[1]!.signal.aborted).toBe(false);
-    env.calls[1]!.result.resolve({ text: "Replacement recap." });
+test.each(["dismiss", "unmount", "replace"])(
+  "%s cancels a real pending retry delay without showing cancellation",
+  async (action) => {
+    retryWait.mockRestore();
+    const env = await mount();
+    env.cache.push(assistant("Work to summarize."));
+    env.command("session.recap");
+    env.calls[0]!.result.reject({ _tag: "ServiceUnavailableError", message: "Busy" });
     await settle();
-    expect(env.state.sessions.root?.text).toBe("Replacement recap.");
-  }
-  await Bun.sleep(1_050);
-  expect(env.calls).toHaveLength(action === "replace" ? 2 : 1);
-});
+    expect(env.calls).toHaveLength(1);
+    expect(env.state.sessions.root?.loading).toBe(true);
+    if (action === "unmount") env.close();
+    else {
+      env.command("session.recap.dismiss");
+      if (action === "replace") env.command("session.recap");
+    }
+    await settle();
+    expect(env.calls).toHaveLength(action === "replace" ? 2 : 1);
+    expect(env.state.sessions.root?.error).toBeUndefined();
+    expect(env.handled.sessions.root).toBeUndefined();
+    if (action === "replace") {
+      expect(env.calls[1]!.signal.aborted).toBe(false);
+      env.calls[1]!.result.resolve({ text: "Replacement recap." });
+      await settle();
+      expect(env.state.sessions.root?.text).toBe("Replacement recap.");
+    }
+    await Bun.sleep(1_050);
+    expect(env.calls).toHaveLength(action === "replace" ? 2 : 1);
+  },
+);
 
 test("storage failure keeps the newly displayed text and reports the write error", async () => {
   const env = await mount({
@@ -634,7 +684,11 @@ test("storage failure keeps the newly displayed text and reports the write error
   env.command("session.recap");
   env.calls[0]!.result.resolve({ text: "Visible before persistence." });
   await settle();
-  expect(env.state.sessions.root).toEqual({ text: "Visible before persistence.", loading: false, error: "Anchor write failed" });
+  expect(env.state.sessions.root).toEqual({
+    text: "Visible before persistence.",
+    loading: false,
+    error: "Anchor write failed",
+  });
   expect(env.handled.sessions.root).toBeUndefined();
   expect(env.calls).toHaveLength(1);
   expect(retryWait).not.toHaveBeenCalled();
@@ -642,10 +696,12 @@ test("storage failure keeps the newly displayed text and reports the write error
 
 test("a superseded storage completion cannot settle or abort the newer request", async () => {
   const write = deferred<void>();
-  const env = await mount({ write: async (mutate, _state, handled) => {
-    await write.promise;
-    mutate(handled);
-  } });
+  const env = await mount({
+    write: async (mutate, _state, handled) => {
+      await write.promise;
+      mutate(handled);
+    },
+  });
   env.cache.push(assistant("First work."));
   env.command("session.recap");
   env.calls[0]!.result.resolve({ text: "First recap." });
@@ -759,17 +815,24 @@ test("the sidebar renders failure reasons alongside the last recap", async () =>
       store: () => [{ sessions: {} }, async () => {}],
     },
     theme: { text: { base: "#ffffff", muted: "#999999" } },
-    ui: { slot: (slot: { append: string; render: typeof sidebar }) => {
-      if (slot.append === "sidebar.content") sidebar = slot.render;
-      return () => {};
-    } },
+    ui: {
+      slot: (slot: { append: string; render: typeof sidebar }) => {
+        if (slot.append === "sidebar.content") sidebar = slot.render;
+        return () => {};
+      },
+    },
   } as unknown as Props["context"];
   const dispose = plugin.setup(context);
   const setup = await testRender(() => sidebar({ sessionID: "root" }), { width: 80, height: 8 });
-  cleanup.push(() => { dispose(); setup.renderer.destroy(); });
-  setState(produce((draft) => {
-    draft.sessions.root = { text: "Previously displayed recap.", error: "Provider unavailable", loading: false };
-  }));
+  cleanup.push(() => {
+    dispose();
+    setup.renderer.destroy();
+  });
+  setState(
+    produce((draft) => {
+      draft.sessions.root = { text: "Previously displayed recap.", error: "Provider unavailable", loading: false };
+    }),
+  );
   await setup.renderOnce();
   const frame = setup.captureCharFrame();
   expect(frame).toContain("Previously displayed recap.");

@@ -1,1 +1,1 @@
-export const PLUGIN_ID = 'npv12.ghost';
+export const PLUGIN_ID = "npv12.ghost";

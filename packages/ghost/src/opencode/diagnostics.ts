@@ -1,13 +1,13 @@
 function text(value) {
-  return typeof value === 'string' && value.length > 0 ? value : null;
+  return typeof value === "string" && value.length > 0 ? value : null;
 }
 
 function modelLabel(model) {
-  if (model == null || typeof model !== 'object') return 'not selected';
+  if (model == null || typeof model !== "object") return "not selected";
   const provider = text(model.providerID);
   const id = text(model.id);
-  if (provider == null || id == null) return 'not selected';
-  return `${provider}/${id} · ${text(model.variant) ?? 'default'}`;
+  if (provider == null || id == null) return "not selected";
+  return `${provider}/${id} · ${text(model.variant) ?? "default"}`;
 }
 
 /**
@@ -32,19 +32,19 @@ export function completionStatus({ automatic, broken, state, stats, snapshot, ti
   const current = state ?? {};
   const counters = stats ?? {};
   const lines = [
-    `Mode: ${broken ? 'stopped after an error' : automatic === false ? 'manual' : 'automatic'}`,
-    `State: ${broken ? 'error' : text(current.status) ?? 'idle'}`,
+    `Mode: ${broken ? "stopped after an error" : automatic === false ? "manual" : "automatic"}`,
+    `State: ${broken ? "error" : (text(current.status) ?? "idle")}`,
   ];
-  const reason = broken ? 'ui-runtime-error' : text(current.reason);
+  const reason = broken ? "ui-runtime-error" : text(current.reason);
   if (reason != null) lines.push(`Reason: ${reason}`);
-  const error = broken ? 'The completion UI stopped after an error.' : text(current.error);
+  const error = broken ? "The completion UI stopped after an error." : text(current.error);
   if (error != null) lines.push(`Error: ${error}`);
   lines.push(
-    `Prompt: ${snapshot?.presentable ? 'available' : 'hidden'} · requests: ${snapshot?.requestable ? 'available' : 'blocked'}`,
+    `Prompt: ${snapshot?.presentable ? "available" : "hidden"} · requests: ${snapshot?.requestable ? "available" : "blocked"}`,
     `Model: ${modelLabel(snapshot?.model)}`,
     `Requests: ${counters.requests ?? 0} · cache: ${counters.cacheHits ?? 0} · errors: ${counters.errors ?? 0}`,
-    `Last latency: ${counters.latencyMs ?? 'n/a'} ms · context: ${snapshot?.context?.length ?? 0} UTF-16 units`,
+    `Last latency: ${counters.latencyMs ?? "n/a"} ms · context: ${snapshot?.context?.length ?? 0} UTF-16 units`,
     `Timeout: ${timeoutMs} ms`,
   );
-  return lines.join('\n');
+  return lines.join("\n");
 }

@@ -67,7 +67,10 @@ test("a part cursor resumes mid-message, so later steps of one message count", (
 });
 
 test("an exhausted part cursor counts only later messages", () => {
-  const messages = [assistant("msg_1", [{ type: "text", text: "aaaa" }]), assistant("msg_2", [{ type: "text", text: "bb" }])];
+  const messages = [
+    assistant("msg_1", [{ type: "text", text: "aaaa" }]),
+    assistant("msg_2", [{ type: "text", text: "bb" }]),
+  ];
   expect(outputChars(messages, { id: "msg_1", part: 1 })).toBe(2);
 });
 
@@ -77,7 +80,9 @@ test("an evicted cursor falls back to its creation time, counting the survivor",
   // cursor (t=1000) and must be counted, not skipped as the boundary.
   expect(outputChars(messages, { id: "gone", part: 0 }, 1_000)).toBe(2);
   // A message older than the cursor was summarized and must not be recounted.
-  expect(outputChars([assistant("msg_8", [{ type: "text", text: "zz" }], 500)], { id: "gone", part: 0 }, 1_000)).toBe(0);
+  expect(outputChars([assistant("msg_8", [{ type: "text", text: "zz" }], 500)], { id: "gone", part: 0 }, 1_000)).toBe(
+    0,
+  );
 });
 
 test("no cursor and no timestamp counts nothing", () => {
@@ -105,7 +110,10 @@ test("the window starts at the anchor's part, not after the anchor message", () 
 });
 
 test("a pre-part-level anchor consumes its whole message", () => {
-  const messages = [assistant("msg_1", [{ type: "text", text: "old" }]), assistant("msg_2", [{ type: "text", text: "new" }])];
+  const messages = [
+    assistant("msg_1", [{ type: "text", text: "old" }]),
+    assistant("msg_2", [{ type: "text", text: "new" }]),
+  ];
   const { text, through } = recapTranscript(messages, { id: "msg_1", part: Number.MAX_SAFE_INTEGER });
   expect(text).toBe("Assistant: new");
   expect(through).toEqual({ id: "msg_2", part: 1, offsets: [3] });
@@ -130,13 +138,19 @@ test("tool parts without stable inputs and blank parts contribute nothing", () =
 });
 
 test("user messages are inside the window", () => {
-  const { text } = recapTranscript([user("msg_1", "fix the race"), assistant("msg_2", [{ type: "text", text: "patched" }])]);
+  const { text } = recapTranscript([
+    user("msg_1", "fix the race"),
+    assistant("msg_2", [{ type: "text", text: "patched" }]),
+  ]);
   expect(text).toBe("User: fix the race\n\nAssistant: patched");
 });
 
 test("an over-long part is capped and an over-long user message too", () => {
   const big = "x".repeat(5_000);
-  const { text } = recapTranscript([assistant("msg_1", [{ type: "reasoning", text: big }]), user("msg_2", "y".repeat(67_000))]);
+  const { text } = recapTranscript([
+    assistant("msg_1", [{ type: "reasoning", text: big }]),
+    user("msg_2", "y".repeat(67_000)),
+  ]);
   expect(text?.startsWith("Thinking: " + "x".repeat(3_997) + "...")).toBe(true);
   expect(text?.includes("x".repeat(3_998))).toBe(false);
   expect(text?.includes("y".repeat(1_998))).toBe(false);
@@ -178,7 +192,13 @@ test("an automatic window never re-reports content the anchor consumed", () => {
 });
 
 test("through matches the position reached", () => {
-  const messages = [user("msg_1", "go"), assistant("msg_2", [{ type: "text", text: "a" }, { type: "text", text: "b" }])];
+  const messages = [
+    user("msg_1", "go"),
+    assistant("msg_2", [
+      { type: "text", text: "a" },
+      { type: "text", text: "b" },
+    ]),
+  ];
   expect(recapTranscript(messages).through).toEqual({ id: "msg_2", part: 2, offsets: [1, 1] });
   // A message with no contributable part never becomes the position reached.
   expect(recapTranscript([assistant("msg_1", [{ type: "tool", text: "bash" }]), user("msg_2", "hi")]).through).toEqual({
@@ -256,11 +276,13 @@ test("positions record raw lengths rather than clipped transcript lengths", () =
 });
 
 test("tool inputs use the same per-block cap", () => {
-  const message = assistant("msg_1", [{
-    type: "tool",
-    name: "write",
-    state: { status: "running", input: { content: "x".repeat(10_000) } },
-  }]);
+  const message = assistant("msg_1", [
+    {
+      type: "tool",
+      name: "write",
+      state: { status: "running", input: { content: "x".repeat(10_000) } },
+    },
+  ]);
   const result = recapTranscript([message]);
   expect(result.text?.length).toBe("Tool input: ".length + 4_000);
   expect(result.text?.endsWith("...")).toBe(true);
@@ -270,7 +292,9 @@ test("tool inputs use the same per-block cap", () => {
 test.each([0, 1, 2, 3, 4, 99, 100, 4_000, 4_001, 4_003, 4_004, 24_000])(
   "transcript respects a %i-character maximum",
   (maxChars) => {
-    const messages = Array.from({ length: 10 }, (_, i) => assistant(`msg_${i}`, [{ type: "text", text: "x".repeat(5_000) }]));
+    const messages = Array.from({ length: 10 }, (_, i) =>
+      assistant(`msg_${i}`, [{ type: "text", text: "x".repeat(5_000) }]),
+    );
     const result = recapTranscript(messages, undefined, maxChars);
     expect(result.text!.length).toBeLessThanOrEqual(maxChars);
     expect(result.through).toEqual({ id: "msg_9", part: 1, offsets: [5_000] });

@@ -83,10 +83,7 @@ export interface EmbeddedChunk {
   timestamp?: string;
 }
 
-export async function upsertFile(
-  filePath: string,
-  chunks: EmbeddedChunk[]
-): Promise<void> {
+export async function upsertFile(filePath: string, chunks: EmbeddedChunk[]): Promise<void> {
   const index = await getIndexForFile(filePath);
 
   const existing = await index.listItems();
@@ -98,9 +95,7 @@ export async function upsertFile(
     }
   }
 
-  const newHashes = new Set(
-    chunks.map((chunk) => `${EMBEDDING_VERSION}:${chunk.hash}`)
-  );
+  const newHashes = new Set(chunks.map((chunk) => `${EMBEDDING_VERSION}:${chunk.hash}`));
 
   // Remove outdated chunks
   for (const [hash, id] of existingByHash) {
@@ -147,25 +142,20 @@ export interface SearchResult {
   timestamp?: string;
 }
 
-function mapSearchResult(item: {
-  score: number;
-  item: { metadata: Record<string, unknown> };
-}): SearchResult {
+function mapSearchResult(item: { score: number; item: { metadata: Record<string, unknown> } }): SearchResult {
   return {
     score: item.score,
     filePath: String(item.item.metadata.filePath),
     heading: String(item.item.metadata.heading),
     text: String(item.item.metadata.text),
-    timestamp: item.item.metadata.timestamp
-      ? String(item.item.metadata.timestamp)
-      : undefined,
+    timestamp: item.item.metadata.timestamp ? String(item.item.metadata.timestamp) : undefined,
   };
 }
 
 export async function semanticSearch(
   queryVector: number[],
   topK: number = 20,
-  period?: string
+  period?: string,
 ): Promise<SearchResult[]> {
   if (period) {
     const dailyIdx = await getIndex("daily");
@@ -230,10 +220,7 @@ export async function clearIndexes(): Promise<void> {
         fs.rmSync(config.path, { recursive: true, force: true });
       }
     } catch (err) {
-      console.error(
-        `[embedding] Failed to clear index ${config.name}:`,
-        (err as Error).message
-      );
+      console.error(`[embedding] Failed to clear index ${config.name}:`, (err as Error).message);
     }
   }
 }

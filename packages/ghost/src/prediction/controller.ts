@@ -1,23 +1,27 @@
-import { makePredictionPrompt, parsePrediction } from './prompt';
+import { makePredictionPrompt, parsePrediction } from "./prompt";
 
 const MAX_ATTEMPTS = 200;
-const TIMEOUT = Symbol('prediction-timeout');
-const CANCELLED = Symbol('prediction-cancelled');
-const TIMEOUT_ERROR = 'Prediction timed out. Try again or increase timeoutMs.';
-const FAILURE_ERROR = 'Prediction request failed.';
-const RESPONSE_ERROR = 'The model returned an invalid completion.';
+const TIMEOUT = Symbol("prediction-timeout");
+const CANCELLED = Symbol("prediction-cancelled");
+const TIMEOUT_ERROR = "Prediction timed out. Try again or increase timeoutMs.";
+const FAILURE_ERROR = "Prediction request failed.";
+const RESPONSE_ERROR = "The model returned an invalid completion.";
 
 /** @typedef {{providerID: string, id: string, variant?: string}} PredictionModel */
 
 function isModel(model) {
-  return model != null
-    && typeof model.providerID === 'string' && model.providerID.length > 0
-    && typeof model.id === 'string' && model.id.length > 0;
+  return (
+    model != null &&
+    typeof model.providerID === "string" &&
+    model.providerID.length > 0 &&
+    typeof model.id === "string" &&
+    model.id.length > 0
+  );
 }
 
 function modelKey(model) {
   if (!isModel(model)) return null;
-  const variant = typeof model.variant === 'string' && model.variant.length > 0 ? model.variant : '';
+  const variant = typeof model.variant === "string" && model.variant.length > 0 ? model.variant : "";
   return `${model.providerID}\u0000${model.id}\u0000${variant}`;
 }
 
@@ -35,32 +39,34 @@ function hasIdentity(snapshot) {
 }
 
 function normalize(snapshot) {
-  if (snapshot == null || typeof snapshot !== 'object') return null;
+  if (snapshot == null || typeof snapshot !== "object") return null;
   return {
     sessionID: snapshot.sessionID ?? null,
     editor: snapshot.editor ?? null,
-    prefix: typeof snapshot.prefix === 'string' ? snapshot.prefix : '',
+    prefix: typeof snapshot.prefix === "string" ? snapshot.prefix : "",
     presentable: snapshot.presentable === true,
     requestable: snapshot.requestable === true,
-    revision: typeof snapshot.revision === 'string' ? snapshot.revision : '',
+    revision: typeof snapshot.revision === "string" ? snapshot.revision : "",
     model: isModel(snapshot.model)
       ? {
-        providerID: snapshot.model.providerID,
-        id: snapshot.model.id,
-        ...(typeof snapshot.model.variant === 'string' ? { variant: snapshot.model.variant } : {}),
-      }
+          providerID: snapshot.model.providerID,
+          id: snapshot.model.id,
+          ...(typeof snapshot.model.variant === "string" ? { variant: snapshot.model.variant } : {}),
+        }
       : null,
-    context: typeof snapshot.context === 'string' ? snapshot.context : '',
+    context: typeof snapshot.context === "string" ? snapshot.context : "",
   };
 }
 
 function sameState(a, b) {
-  return a.status === b.status
-    && a.sessionID === b.sessionID
-    && a.prefix === b.prefix
-    && a.suggestion === b.suggestion
-    && a.reason === b.reason
-    && a.error === b.error;
+  return (
+    a.status === b.status &&
+    a.sessionID === b.sessionID &&
+    a.prefix === b.prefix &&
+    a.suggestion === b.suggestion &&
+    a.reason === b.reason &&
+    a.error === b.error
+  );
 }
 
 /**
@@ -77,7 +83,7 @@ export class PredictionController {
   #maxContexts;
   #now;
   /** @type {{status: string, sessionID?: string|null, prefix?: string, suggestion?: string, reason?: string, error?: string}} */
-  #state = { status: 'idle' };
+  #state = { status: "idle" };
   #snapshot = null;
   /** @type {Map<string, {candidates: string[], attempts: Set<string>, dismissed: Set<string>, none: Set<string>, mismatches: Set<string>, errors: Map<string, {message: string, reason: string}>}>} */
   #contexts = new Map();
@@ -103,14 +109,21 @@ export class PredictionController {
    *   now?: () => number,
    * }} options
    */
-  constructor({ generate, onChange = () => {}, timeoutMs = 7000, automatic = true, maxContexts = 16, now = Date.now } = {}) {
-    if (typeof generate !== 'function') throw new TypeError('generate must be a function');
+  constructor({
+    generate,
+    onChange = () => {},
+    timeoutMs = 7000,
+    automatic = true,
+    maxContexts = 16,
+    now = Date.now,
+  } = {}) {
+    if (typeof generate !== "function") throw new TypeError("generate must be a function");
     this.#generate = generate;
     this.#onChange = onChange;
     this.#timeoutMs = timeoutMs;
     this.#automatic = automatic;
     this.#maxContexts = Number.isInteger(maxContexts) && maxContexts > 0 ? maxContexts : 16;
-    this.#now = typeof now === 'function' ? now : Date.now;
+    this.#now = typeof now === "function" ? now : Date.now;
   }
 
   get state() {
@@ -236,7 +249,7 @@ export class PredictionController {
     this.#inflight = { token, scopeKey: scope, prefix };
     this.#abortController = controller;
     this.#requests += 1;
-    this.#setState({ status: 'loading', sessionID: snapshot.sessionID, prefix });
+    this.#setState({ status: "loading", sessionID: snapshot.sessionID, prefix });
 
     const prompt = makePredictionPrompt(prefix, snapshot.context);
     const request = { model: snapshot.model, prefix, context: snapshot.context, prompt };
@@ -254,7 +267,9 @@ export class PredictionController {
         controller.abort();
       }, this.#timeoutMs);
     });
-    const cancellation = new Promise(resolve => { this.#cancelWait = () => resolve(CANCELLED); });
+    const cancellation = new Promise((resolve) => {
+      this.#cancelWait = () => resolve(CANCELLED);
+    });
     void this.#run(token, generation, timer, cancellation, scope, prefix, startedAt);
   }
 
@@ -280,18 +295,21 @@ export class PredictionController {
     if (outcome === CANCELLED) return;
 
     if (failure || outcome === TIMEOUT) {
-      this.#fail(scope, requestedPrefix,
+      this.#fail(
+        scope,
+        requestedPrefix,
         outcome === TIMEOUT ? TIMEOUT_ERROR : FAILURE_ERROR,
-        outcome === TIMEOUT ? 'request-timeout' : 'request-failed');
+        outcome === TIMEOUT ? "request-timeout" : "request-failed",
+      );
       return;
     }
 
-    const text = outcome != null && typeof outcome.text === 'string' ? outcome.text : '';
+    const text = outcome != null && typeof outcome.text === "string" ? outcome.text : "";
     let suggestion;
     try {
       suggestion = parsePrediction(text, { continuation: requestedPrefix.length > 0 });
     } catch {
-      this.#fail(scope, requestedPrefix, RESPONSE_ERROR, 'invalid-response');
+      this.#fail(scope, requestedPrefix, RESPONSE_ERROR, "invalid-response");
       return;
     }
 
@@ -304,7 +322,7 @@ export class PredictionController {
 
     // A "suffix" that repeats the whole requested draft would duplicate it.
     if (requestedPrefix.length > 0 && suggestion.startsWith(requestedPrefix)) {
-      this.#fail(scope, requestedPrefix, RESPONSE_ERROR, 'repeated-draft');
+      this.#fail(scope, requestedPrefix, RESPONSE_ERROR, "repeated-draft");
       return;
     }
 
@@ -329,34 +347,34 @@ export class PredictionController {
 
   #resolve() {
     const snapshot = this.#snapshot;
-    if (snapshot == null) return { status: 'idle' };
+    if (snapshot == null) return { status: "idle" };
     const base = { sessionID: snapshot.sessionID, prefix: snapshot.prefix };
     const scope = scopeKey(snapshot);
-    if (scope == null) return { status: 'none', ...base, reason: 'ineligible' };
+    if (scope == null) return { status: "none", ...base, reason: "ineligible" };
 
     const ctx = this.#contexts.get(scope);
     if (ctx != null) {
       const prefix = snapshot.prefix;
-      if (ctx.dismissed.has(prefix)) return { status: 'dismissed', ...base };
+      if (ctx.dismissed.has(prefix)) return { status: "dismissed", ...base };
       const match = this.#matchCandidate(ctx, prefix);
       if (match != null) {
-        if (snapshot.presentable) return { status: 'ready', ...base, suggestion: match.slice(prefix.length) };
-        return { status: 'none', ...base, reason: 'hidden' };
+        if (snapshot.presentable) return { status: "ready", ...base, suggestion: match.slice(prefix.length) };
+        return { status: "none", ...base, reason: "hidden" };
       }
-      if (ctx.candidates.includes(prefix)) return { status: 'none', ...base, reason: 'complete' };
+      if (ctx.candidates.includes(prefix)) return { status: "none", ...base, reason: "complete" };
       const failure = ctx.errors.get(prefix);
-      if (failure) return { status: 'error', ...base, error: failure.message, reason: failure.reason };
-      if (ctx.mismatches.has(prefix)) return { status: 'none', ...base, reason: 'prefix-mismatch' };
-      if (ctx.none.has(prefix)) return { status: 'none', ...base, reason: 'no-suggestion' };
+      if (failure) return { status: "error", ...base, error: failure.message, reason: failure.reason };
+      if (ctx.mismatches.has(prefix)) return { status: "none", ...base, reason: "prefix-mismatch" };
+      if (ctx.none.has(prefix)) return { status: "none", ...base, reason: "no-suggestion" };
     }
 
     if (this.#inflight != null && this.#inflight.scopeKey === scope) {
-      return { status: 'loading', ...base };
+      return { status: "loading", ...base };
     }
     if (!snapshot.requestable || !hasIdentity(snapshot)) {
-      return { status: 'none', ...base, reason: 'ineligible' };
+      return { status: "none", ...base, reason: "ineligible" };
     }
-    return { status: 'idle' };
+    return { status: "idle" };
   }
 
   #render() {
@@ -447,7 +465,7 @@ export class PredictionController {
     if (this.#disposed) return;
     try {
       const result = this.#onChange({ ...next });
-      if (result != null && typeof result.then === 'function') result.then(undefined, () => {});
+      if (result != null && typeof result.then === "function") result.then(undefined, () => {});
     } catch {
       // A subscriber error must never break the controller or leak a rejection.
     }

@@ -3,17 +3,9 @@ import { Plugin } from "@opencode/plugin";
 import { BootstrapManager } from "./BootstrapManager";
 import { MemoryManager } from "./MemoryManager";
 import { getProjectNameFromDirectory, loadConfig } from "./config";
-import {
-  BOOTSTRAP_INSTRUCTIONS,
-  MEMORY_AWARENESS_INSTRUCTIONS,
-} from "./memoryInstructions";
+import { BOOTSTRAP_INSTRUCTIONS, MEMORY_AWARENESS_INSTRUCTIONS } from "./memoryInstructions";
 import type { SessionState } from "./types";
-import {
-  validateAction,
-  validateContent,
-  validateTarget,
-  validateTimestamp,
-} from "./validation";
+import { validateAction, validateContent, validateTarget, validateTimestamp } from "./validation";
 
 const sessionStates = new Map<string, SessionState>();
 
@@ -32,22 +24,15 @@ export default Plugin.define({
     try {
       memoryManager.embedAllExistingFiles();
     } catch (err) {
-      console.error(
-        "[memory] Failed to queue existing files for embedding:",
-        (err as Error).message
-      );
+      console.error("[memory] Failed to queue existing files for embedding:", (err as Error).message);
     }
 
     const buildContext = (): string => {
       const sections: string[] = [];
       if (bootstrapManager.isBootstrapNeeded()) {
-        const bootstrapContent = memoryManager.readFile(
-          memoryManager.getBootstrapPath()
-        );
+        const bootstrapContent = memoryManager.readFile(memoryManager.getBootstrapPath());
         if (bootstrapContent?.trim()) {
-          sections.push(
-            `## BOOTSTRAP.md (First Run Setup)\n\n${bootstrapContent.trim()}`
-          );
+          sections.push(`## BOOTSTRAP.md (First Run Setup)\n\n${bootstrapContent.trim()}`);
         }
       } else {
         const contextFiles = memoryManager.getContextFiles();
@@ -68,11 +53,7 @@ export default Plugin.define({
 
     await ctx.session.hook(
       "context",
-      async (event: {
-        system: Array<unknown>;
-        messages: unknown[];
-        tools: Record<string, unknown>;
-      }) => {
+      async (event: { system: Array<unknown>; messages: unknown[]; tools: Record<string, unknown> }) => {
         const memoryContext = buildContext();
         if (!memoryContext) return;
         const instructions = getMemoryInstructions();
@@ -80,7 +61,7 @@ export default Plugin.define({
           type: "text",
           text: `${memoryContext}${instructions}`,
         });
-      }
+      },
     );
 
     await ctx.tool.transform(async (tools: { add: (tool: any) => void }) => {
@@ -116,15 +97,7 @@ export default Plugin.define({
           properties: {
             action: {
               type: "string",
-              enum: [
-                "read",
-                "write",
-                "edit",
-                "delete",
-                "search",
-                "list",
-                "reindex",
-              ],
+              enum: ["read", "write", "edit", "delete", "search", "list", "reindex"],
             },
             target: {
               type: "string",
@@ -141,8 +114,7 @@ export default Plugin.define({
             period: { type: "string" },
             projectName: {
               type: "string",
-              description:
-                "Project memory file name. Defaults to the name of the session's working directory.",
+              description: "Project memory file name. Defaults to the name of the session's working directory.",
             },
           },
           required: ["action"],
@@ -166,8 +138,7 @@ export default Plugin.define({
                 timestamp: new Date().toISOString(),
               },
             ],
-            lastDailyUpdate:
-              args.target === "daily" ? new Date().toISOString() : null,
+            lastDailyUpdate: args.target === "daily" ? new Date().toISOString() : null,
           });
           memoryManager.ensureDirectories();
           validateAction(args.action);
@@ -175,14 +146,9 @@ export default Plugin.define({
           if (args.target === "project" && !args.projectName) {
             try {
               const session = await ctx.session.get({ sessionID });
-              args.projectName =
-                getProjectNameFromDirectory(session.location?.directory) ??
-                undefined;
+              args.projectName = getProjectNameFromDirectory(session.location?.directory) ?? undefined;
             } catch (err) {
-              console.error(
-                "[memory] Failed to resolve the session directory:",
-                (err as Error).message
-              );
+              console.error("[memory] Failed to resolve the session directory:", (err as Error).message);
             }
           }
 
@@ -216,7 +182,7 @@ export default Plugin.define({
 
 function handleRead(
   params: { target?: string; date?: string; projectName?: string },
-  memoryManager: MemoryManager
+  memoryManager: MemoryManager,
 ): string {
   const { target, date, projectName } = params;
 
@@ -225,11 +191,7 @@ function handleRead(
   }
 
   try {
-    const { filePath, displayName } = memoryManager.getPathForTarget(
-      target,
-      date,
-      projectName
-    );
+    const { filePath, displayName } = memoryManager.getPathForTarget(target, date, projectName);
     const content = memoryManager.readFile(filePath);
     if (!content) {
       return `${displayName} not found or empty.`;
@@ -252,7 +214,7 @@ async function handleWrite(
     date?: string;
     projectName?: string;
   },
-  memoryManager: MemoryManager
+  memoryManager: MemoryManager,
 ): Promise<string> {
   const { target, content, mode, date, projectName } = params;
 
@@ -268,11 +230,7 @@ async function handleWrite(
   validateContent(content);
 
   try {
-    const { filePath, displayName } = memoryManager.getPathForTarget(
-      target,
-      date,
-      projectName
-    );
+    const { filePath, displayName } = memoryManager.getPathForTarget(target, date, projectName);
 
     const timestamp = memoryManager.getLocalTimestamp();
 
@@ -306,7 +264,7 @@ async function handleEdit(
     date?: string;
     projectName?: string;
   },
-  memoryManager: MemoryManager
+  memoryManager: MemoryManager,
 ): Promise<string> {
   const { target, oldString, newString, date, projectName } = params;
 
@@ -323,11 +281,7 @@ async function handleEdit(
   }
 
   try {
-    const { filePath, displayName } = memoryManager.getPathForTarget(
-      target,
-      date,
-      projectName
-    );
+    const { filePath, displayName } = memoryManager.getPathForTarget(target, date, projectName);
     memoryManager.editFile(filePath, oldString, newString);
     const timestamp = memoryManager.getLocalTimestamp();
     return `Edited ${displayName}\n\nTimestamp: ${timestamp}`;
@@ -343,7 +297,7 @@ async function handleDelete(
     date?: string;
     projectName?: string;
   },
-  memoryManager: MemoryManager
+  memoryManager: MemoryManager,
 ): Promise<string> {
   const { target, timestamp, date, projectName } = params;
 
@@ -359,23 +313,16 @@ async function handleDelete(
   validateTimestamp(timestamp);
 
   try {
-    const result = await memoryManager.deleteByTimestamp(
-      target,
-      timestamp,
-      date,
-      projectName
-    );
+    const result = await memoryManager.deleteByTimestamp(target, timestamp, date, projectName);
     return `${result}\n\nDeleted timestamp: ${timestamp}`;
   } catch (error) {
-    return error instanceof Error
-      ? error.message
-      : `Failed to delete from ${target}`;
+    return error instanceof Error ? error.message : `Failed to delete from ${target}`;
   }
 }
 
 async function handleSearch(
   params: { query?: string; max_results?: number; period?: string },
-  memoryManager: MemoryManager
+  memoryManager: MemoryManager,
 ): Promise<string> {
   const { query, max_results, period } = params;
 
@@ -384,11 +331,7 @@ async function handleSearch(
   }
 
   try {
-    const results = await memoryManager.semanticSearch(
-      query,
-      max_results ?? 20,
-      period
-    );
+    const results = await memoryManager.semanticSearch(query, max_results ?? 20, period);
 
     if (results.length === 0) {
       const periodMsg = period ? ` (filtered by period: ${period})` : "";
@@ -408,9 +351,7 @@ async function handleSearch(
     const periodMsg = period ? ` (filtered by period: ${period})` : "";
     return `Found ${results.length} results${periodMsg}:\n\n${output}`;
   } catch (error) {
-    return error instanceof Error
-      ? error.message
-      : `Search failed for query: ${query}`;
+    return error instanceof Error ? error.message : `Search failed for query: ${query}`;
   }
 }
 
@@ -427,19 +368,13 @@ function formatFileEntry(f: FileWithTimestamps): string {
   return `- ${f.name} (${count} entries):\n${tsList}${more}`;
 }
 
-function formatFileSection(
-  files: FileWithTimestamps[],
-  sectionName: string
-): string | null {
+function formatFileSection(files: FileWithTimestamps[], sectionName: string): string | null {
   const filesWithEntries = files.filter((f) => f.timestamps.length > 0);
   if (filesWithEntries.length === 0) return null;
   return `${sectionName}:\n${filesWithEntries.map(formatFileEntry).join("\n")}`;
 }
 
-function handleList(
-  params: { period?: string },
-  memoryManager: MemoryManager
-): string {
+function handleList(params: { period?: string }, memoryManager: MemoryManager): string {
   const { period } = params;
 
   if (period) {
@@ -451,9 +386,7 @@ function handleList(
     const content = filesWithTimestamps
       .map((f) => {
         const tsList =
-          f.timestamps.length > 0
-            ? f.timestamps.map((ts) => `    - ${ts}`).join("\n")
-            : "    (no timestamps)";
+          f.timestamps.length > 0 ? f.timestamps.map((ts) => `    - ${ts}`).join("\n") : "    (no timestamps)";
         return `- ${f.name}:\n${tsList}`;
       })
       .join("\n");
@@ -478,11 +411,8 @@ function handleList(
       .map((m) => {
         const recentFiles = m.files.slice(0, 3);
         const moreFiles = m.files.length - 3;
-        const filesList = recentFiles
-          .map((f) => `    - ${f.name} (${f.timestamps.length} entries)`)
-          .join("\n");
-        const moreFilesText =
-          moreFiles > 0 ? `\n    ... and ${moreFiles} more files` : "";
+        const filesList = recentFiles.map((f) => `    - ${f.name} (${f.timestamps.length} entries)`).join("\n");
+        const moreFilesText = moreFiles > 0 ? `\n    ... and ${moreFiles} more files` : "";
         return `- ${m.month} (${m.fileCount} files, ${m.entryCount} entries):\n${filesList}${moreFilesText}`;
       })
       .join("\n");
@@ -495,12 +425,8 @@ function handleList(
     return "No memory files found.";
   }
 
-  parts.push(
-    "\nUse memory_list({period: 'YYYY-MM'}) to see details for specific month."
-  );
-  parts.push(
-    "Use memory_list({period: 'YYYY'}) to see all daily logs for specific year."
-  );
+  parts.push("\nUse memory_list({period: 'YYYY-MM'}) to see details for specific month.");
+  parts.push("Use memory_list({period: 'YYYY'}) to see all daily logs for specific year.");
 
   return parts.join("\n");
 }

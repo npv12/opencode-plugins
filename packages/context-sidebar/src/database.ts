@@ -24,7 +24,9 @@ export function loadSessionMessages(sessionID: string): SessionMessageInfo[] {
 
     return rows.reverse().flatMap((row) => {
       try {
-        return [{ ...JSON.parse(row.data), id: row.id, sessionID: row.session_id, type: row.type } as SessionMessageInfo];
+        return [
+          { ...JSON.parse(row.data), id: row.id, sessionID: row.session_id, type: row.type } as SessionMessageInfo,
+        ];
       } catch {
         return [];
       }
