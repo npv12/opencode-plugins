@@ -1,5 +1,10 @@
 {
   "compilerOptions": {
+    // Plugins publish no types, so the all package reads the sources of the ones it combines.
+    "paths": {
+      "@npv12/opencode-*/tui": ["./packages/*/src/tui.ts", "./packages/*/src/tui.tsx"],
+      "@npv12/opencode-*": ["./packages/*/src/index.ts"]
+    },
     "target": "ESNext",
     "module": "Preserve",
     "moduleResolution": "Bundler",

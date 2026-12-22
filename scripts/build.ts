@@ -19,6 +19,8 @@ await Bun.build({
   format: "esm",
   // Dependencies come from the install, and the host supplies its own OpenTUI, Solid and SDK to dist/tui.js.
   packages: "external",
+  // tsconfig paths would otherwise turn these into local files.
+  external: ["@npv12/*"],
   plugins: [createSolidTransformPlugin()],
 });
 

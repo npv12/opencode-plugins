@@ -1,0 +1,56 @@
+{
+  "name": "@npv12/opencode-all",
+  "version": "0.1.0",
+  "description": "Every @npv12 OpenCode plugin in one install",
+  "keywords": [
+    "opencode",
+    "plugin",
+    "tui"
+  ],
+  "author": "npv12",
+  "license": "MIT",
+  "homepage": "https://github.com/npv12/opencode-plugins/tree/main/packages/all#readme",
+  "bugs": {
+    "url": "https://github.com/npv12/opencode-plugins/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/npv12/opencode-plugins.git",
+    "directory": "packages/all"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./tui": "./dist/tui.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun ../../scripts/build.ts",
+    "test": "bun test --conditions=browser --preload @opentui/solid/preload"
+  },
+  "dependencies": {
+    "@npv12/opencode-context-sidebar": "workspace:*",
+    "@npv12/opencode-ghost": "workspace:*",
+    "@npv12/opencode-links": "workspace:*",
+    "@npv12/opencode-memory-md": "workspace:*",
+    "@npv12/opencode-openrouter-free": "workspace:*",
+    "@npv12/opencode-permission-reviewer": "workspace:*",
+    "@npv12/opencode-quick-quote": "workspace:*",
+    "@npv12/opencode-recap": "workspace:*",
+    "@npv12/opencode-tps": "workspace:*",
+    "@opencode/plugin": "catalog:"
+  },
+  "peerDependencies": {
+    "@opentui/core": "catalog:peer",
+    "@opentui/solid": "catalog:peer",
+    "solid-js": "catalog:peer"
+  },
+  "engines": {
+    "opencode": ">=2.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

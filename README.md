@@ -2,6 +2,8 @@
 
 [OpenCode](https://opencode.ai) V2 plugins, published to npm as `@npv12/opencode-<name>`.
 
+To get all of them with one entry, use [@npv12/opencode-all](packages/all).
+
 | Plugin                                              | What it does                                                   |
 | --------------------------------------------------- | -------------------------------------------------------------- |
 | [context-sidebar](packages/context-sidebar)         | Context window usage in the sidebar                            |
@@ -53,9 +55,13 @@ sets the version, so there is no version to bump by hand.
 | `fix:`, `perf:`, `refactor:`, `revert:`     | patch                    |
 | anything else, such as `docs:` or `chore:`  | none                     |
 
+The `all` bundle also gets a patch release whenever one of its plugins has a new version.
+
 Changes outside `packages/`, such as a shared dependency bump, do not count. Name the plugins to publish those.
 
 ### Adding a plugin
+
+Add it to `packages/all` too: its dependencies and `src/index.ts` or `src/tui.ts`.
 
 npm only accepts the workflow for packages that already exist, so the first version is published by hand:
 

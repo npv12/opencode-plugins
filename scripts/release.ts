@@ -1,4 +1,5 @@
 // Publishes every plugin with a feat, fix, perf, refactor, revert or breaking commit since its version on npm.
+// The bundle, a package that depends on other plugins here, also updates when one of them has a new version.
 // npm is the source of truth, so an update whose publish failed is picked up again on the next run.
 //
 //   bun run release                  every plugin with an update
@@ -10,6 +11,7 @@ import { join } from "node:path";
 import { $ } from "bun";
 
 type Level = "major" | "minor" | "patch";
+type Manifest = { name: string; version: string; dependencies?: Record<string, string> };
 type Release = { dir: string; name: string; from: string | undefined; to: string; notes: string };
 
 const args = process.argv.slice(2);
@@ -21,11 +23,12 @@ const dirs = (await readdir("packages")).sort();
 const unknown = only.filter((dir) => !dirs.includes(dir));
 if (unknown.length) throw new Error(`No such plugin: ${unknown.join(", ")}. Choose from ${dirs.join(", ")}`);
 
-async function publishedVersion(name: string): Promise<string | undefined> {
+async function published(name: string): Promise<Manifest | undefined> {
   const response = await fetch(`https://registry.npmjs.org/${name.replace("/", "%2f")}`, { cache: "no-store" });
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`npm answered ${response.status} for ${name}`);
-  return ((await response.json()) as { "dist-tags": { latest: string } })["dist-tags"].latest;
+  const info = (await response.json()) as { "dist-tags": { latest: string }; versions: Record<string, Manifest> };
+  return info.versions[info["dist-tags"].latest];
 }
 
 function levelOf(subject: string, body: string): Level | undefined {
@@ -42,9 +45,18 @@ function bump(version: string, level: Level): string {
   return level === "patch" ? `${major}.${minor}.${patch + 1}` : `${major}.${minor + 1}.0`;
 }
 
-async function plan(dir: string): Promise<Release | undefined> {
-  const pkg = JSON.parse(await readFile(`packages/${dir}/package.json`, "utf8"));
-  const from = await publishedVersion(pkg.name);
+const plugins = await Promise.all(
+  dirs.map(async (dir) => {
+    const pkg: Manifest = JSON.parse(await readFile(`packages/${dir}/package.json`, "utf8"));
+    const members = Object.keys(pkg.dependencies ?? {}).filter((name) => pkg.dependencies?.[name] === "workspace:*");
+    return { dir, pkg, members, npm: await published(pkg.name) };
+  }),
+);
+// The newest version of each plugin on npm, or about to be there.
+const versions = new Map(plugins.map(({ pkg, npm }) => [pkg.name, npm?.version]));
+
+async function plan({ dir, pkg, members, npm }: (typeof plugins)[number]): Promise<Release | undefined> {
+  const from = npm?.version;
   if (!from) return { dir, name: pkg.name, from, to: pkg.version, notes: "First release." };
   const tag = `${dir}@${from}`;
   if (!(await $`git tag --list ${tag}`.text()).trim()) {
@@ -63,13 +75,26 @@ async function plan(dir: string): Promise<Release | undefined> {
     levels.push(level);
     subjects.push(`- ${subject}`);
   }
+  for (const name of members) {
+    if (npm?.dependencies?.[name] === versions.get(name)) continue;
+    levels.push("patch");
+    subjects.push(`- ${name} ${versions.get(name)}`);
+  }
   if (!levels.length && !only.includes(dir)) return undefined;
   const level = (["major", "minor"] as const).find((value) => levels.includes(value)) ?? "patch";
   const notes = subjects.join("\n") || "Updated shared dependencies or tooling.";
   return { dir, name: pkg.name, from, to: bump(from, level), notes };
 }
 
-const releases = (await Promise.all((only.length ? only : dirs).map(plan))).filter((item) => item !== undefined);
+const releases: Release[] = [];
+// Bundles go last, once the versions they should depend on are known.
+for (const plugin of plugins.toSorted((a, b) => a.members.length - b.members.length)) {
+  if (only.length && !only.includes(plugin.dir)) continue;
+  const release = await plan(plugin);
+  if (!release) continue;
+  releases.push(release);
+  versions.set(release.name, release.to);
+}
 if (!releases.length) {
   console.log("Nothing to publish.");
   process.exit(0);
@@ -92,7 +117,13 @@ for (const release of releases) {
   try {
     // Trusted publishing only works for packages that already exist on npm.
     if (ci && !release.from) throw new Error(`not on npm yet: run \`bun run release ${release.dir}\` once locally`);
-    await writeFile(manifest, before.replace(/("version":\s*)"[^"]*"/, `$1"${release.to}"`));
+    const after = before.replace(/("version":\s*)"[^"]*"/, `$1"${release.to}"`);
+    const pinned = after.replace(/"([^"]+)": "workspace:\*"/g, (_, name: string) => {
+      const version = versions.get(name);
+      if (!version) throw new Error(`${name} is not on npm yet`);
+      return `"${name}": "${version}"`;
+    });
+    await writeFile(manifest, pinned);
     if (JSON.parse(before).scripts?.build) await $`bun run build`.cwd(cwd);
     // Packed with bun because npm does not resolve catalog: versions.
     const tarball = join(out, `${release.dir}.tgz`);
@@ -103,9 +134,11 @@ for (const release of releases) {
       stdio: ["inherit", "inherit", "inherit"],
     });
     if (await publish.exited) throw new Error("npm publish failed, see above");
+    await writeFile(manifest, after);
     done.push(release);
   } catch (error) {
     await writeFile(manifest, before);
+    versions.set(release.name, release.from);
     failed.push(release.name);
     console.error(`${release.name} was not published: ${error instanceof Error ? error.message : error}`);
   }

@@ -41,6 +41,21 @@ test.each(readdirSync(join(root, "packages")))("%s follows the shared convention
   for (const [name, version] of Object.entries(manifest.dependencies)) {
     if (name in workspaces.catalog) expect(version).toBe("catalog:");
   }
+  // The bundle must keep up with new plugins, in its dependencies and in each part.
+  if (dir === "all") {
+    const others = readdirSync(join(root, "packages"))
+      .filter((name) => name !== "all")
+      .sort();
+    expect(Object.keys(manifest.dependencies).filter((name) => name.startsWith("@npv12/"))).toEqual(
+      others.map((name) => `@npv12/opencode-${name}`),
+    );
+    const index = await Bun.file(join(path, "src/index.ts")).text();
+    const tui = await Bun.file(join(path, "src/tui.ts")).text();
+    for (const name of others) {
+      const used = `${index}${tui}`.includes(`"@npv12/opencode-${name}`);
+      expect(used, `${name} is missing from the bundle`).toBe(true);
+    }
+  }
   expect(has("README.md")).toBe(true);
   for (const extra of ["tsconfig.json", "bun.lock", ".github"]) expect(has(extra)).toBe(false);
 });

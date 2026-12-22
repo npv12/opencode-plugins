@@ -19,6 +19,27 @@
         "vite-plugin-solid": "^2.11.14",
       },
     },
+    "packages/all": {
+      "name": "@npv12/opencode-all",
+      "version": "0.1.0",
+      "dependencies": {
+        "@npv12/opencode-context-sidebar": "workspace:*",
+        "@npv12/opencode-ghost": "workspace:*",
+        "@npv12/opencode-links": "workspace:*",
+        "@npv12/opencode-memory-md": "workspace:*",
+        "@npv12/opencode-openrouter-free": "workspace:*",
+        "@npv12/opencode-permission-reviewer": "workspace:*",
+        "@npv12/opencode-quick-quote": "workspace:*",
+        "@npv12/opencode-recap": "workspace:*",
+        "@npv12/opencode-tps": "workspace:*",
+        "@opencode/plugin": "catalog:",
+      },
+      "peerDependencies": {
+        "@opentui/core": "catalog:peer",
+        "@opentui/solid": "catalog:peer",
+        "solid-js": "catalog:peer",
+      },
+    },
     "packages/context-sidebar": {
       "name": "@npv12/opencode-context-sidebar",
       "version": "0.6.0",
@@ -360,6 +381,8 @@
     "@npmcli/redact": ["@npmcli/redact@4.0.0", "", {}, "sha512-gOBg5YHMfZy+TfHArfVogwgfBeQnKbbGo3pSUyK/gSI0AVu+pEiDVcKlQb0D8Mg1LNRZILZ6XG8I5dJ4KuAd9Q=="],
 
     "@npmcli/run-script": ["@npmcli/run-script@10.0.4", "", { "dependencies": { "@npmcli/node-gyp": "^5.0.0", "@npmcli/package-json": "^7.0.0", "@npmcli/promise-spawn": "^9.0.0", "node-gyp": "^12.1.0", "proc-log": "^6.0.0" } }, "sha512-mGUWr1uMnf0le2TwfOZY4SFxZGXGfm4Jtay/nwAa2FLNAKXUoUwaGwBMNH36UHPtinWfTSJ3nqFQr0091CxVGg=="],
+
+    "@npv12/opencode-all": ["@npv12/opencode-all@workspace:packages/all"],
 
     "@npv12/opencode-context-sidebar": ["@npv12/opencode-context-sidebar@workspace:packages/context-sidebar"],
 
