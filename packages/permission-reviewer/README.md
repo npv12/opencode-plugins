@@ -19,8 +19,9 @@ Moving or renaming files and removing empty folders with `rmdir` do not count as
 
 **Routine pushes and PRs.** A plain `git push` of a branch, `gh pr create` or `gh pr edit` runs without a prompt when
 your latest message explicitly asks for it. Force pushes, tags, remote deletes, pushes to `main`, release and similar
-branches, merges, and pushes whose target is unclear always ask. The branch rules are checked in code (`commands.ts`),
-not by the model.
+branches, merges, and pushes whose target is unclear always ask. This is checked in code
+(`commands.ts`), not by the model, and the rest of the command line must be something the check knows to be harmless:
+`git commit` and `cat` are, a build script, `sudo` or a git alias is not, so those ask.
 
 **What the reviewer sees.** The original command line, not the split pieces OpenCode matches rules against. Plain
 variable assignments and `cd` are followed by reading the text; nothing is run to find a value, so `T=$(some command)`
@@ -32,10 +33,14 @@ unknown variable stays unseen and asks.
 
 If the reviewer fails or times out, the command asks.
 
+**Turning it off.** Starting OpenCode with `OPENCODE_AUTO_ALLOW=1` allows every `ask`, for every tool, without review.
+It is meant for throwaway sandboxes.
+
 ## Options
 
 Set them on the plugin entry in `opencode.json(c)`. Every option is optional; a value of the wrong type or out of range
-falls back to the default. The checks above are not configurable: every one is always enforced.
+falls back to the default. The checks above are not configurable: every one is enforced unless
+`OPENCODE_AUTO_ALLOW` is set.
 
 ```jsonc
 {
