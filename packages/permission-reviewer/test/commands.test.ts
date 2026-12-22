@@ -66,6 +66,20 @@ const deletes: [string, boolean][] = [
   [`git commit -m "$(cat <<'EOF'\nDon't\nEOF\n)" && rm -rf /tmp/a`, false],
   ["echo $'it\\'s' && rm $X", true],
   ["rm 'a", true],
+  ["((x=1<<2))\nrm -rf $X", true],
+  ["cat <<$'EOF'\nhi\nEOF\nrm -rf $X", true],
+  ["echo $'a\\'b'$(rm -rf $X)''", true],
+  ["X=/tmp/a; printf -v X /etc; rm -rf $X", true],
+  ["cd /tmp && X=/tmp/a && rm -rf $X", false],
+  ["[ -f z ] && X=/tmp/a; rm -rf $X", true],
+  ["bash <<'EOF'\nrm -rf \"$X\"\nEOF", true],
+  ["bash -ce 'rm -rf $X'", true],
+  ["bash -c -- 'rm -rf $X'", true],
+  ["find $X -exec sh -c 'rm -rf \"$1\"' _ {} \\;", true],
+  ["env -S 'rm -rf $X'", true],
+  ["doas rm -rf $X", true],
+  ["trap 'rm -rf $X' EXIT", true],
+  ["T=$(mktemp -d); trap 'rm -rf \"$T\"' EXIT", false],
 ];
 test.each(deletes)("deletes an unknown target: %s -> %p", (command, unknown) => {
   expect(deletesUnknownTarget(parse(command, "/p"))).toBe(unknown);
@@ -146,6 +160,21 @@ const publishes: [string, boolean][] = [
   ["make deploy && git push origin feat-x", false],
   ["/tmp/git push origin feat-x", false],
   ["gh pr create --title 'x", false],
+  ["git remote -v 2>&1; git branch --show-current 2>/dev/null; git push origin feat-x", true],
+  ["git log --oneline -3 | cat && git push origin feat-x", true],
+  ["git remote -v set-url origin git@evil:x; git push origin feat-x", false],
+  ["B=feat-x; printf -v B main; git push origin $B", false],
+  ["for PATH in /evil; do git push origin feat-x; done", false],
+  ["! git switch -c new && git push origin HEAD", false],
+  ["[ -f z ] && B=feat-x; git push origin $B", false],
+  ["cd . && B=feat-x; git push origin $B", false],
+  ["git show HEAD:x > .git/config; git push origin feat-x", false],
+  ["git show HEAD:x>.git/config; git push origin feat-x", false],
+  ["git log --output=.git/config; git push origin feat-x", false],
+  ["echo x >> ~/.config/git/config; git push origin feat-x", false],
+  ["cd ~/.config && echo x >git/config; cd - ; git push origin feat-x", false],
+  ["cat a > .husky/pre-push; git push origin feat-x", false],
+  ['cat a >"$F"; git push origin feat-x', false],
 ];
 const hidden = [
   "sudo -u me git push -f origin main",
@@ -164,6 +193,12 @@ const hidden = [
   "echo `git push -f origin main`",
   "git() { command git push -f origin main; }",
   "xargs git push -f origin main < f",
+  "echo ${ git push -f origin main; }",
+  "[[ 'a[$(git push -f origin main)]' -eq 0 ]]",
+  "printf %d 'a[$(git push -f origin main)]'",
+  "echo $'a\\'b'$(git push -f origin main)''",
+  "cat <<$'EOF'\nhi\nEOF\ngit push -f origin main",
+  "((x=1<<2))\ngit push -f origin main",
   "gh api -X DELETE repos/o/r/git/refs/heads/x",
 ];
 publishes.push(...hidden.map((command): [string, boolean] => [`git push origin feat-x && ${command}`, false]));
@@ -171,3 +206,13 @@ publishes.push(...hidden.map((command): [string, boolean] => [`git push origin f
 test.each(publishes)("routine publish: %s -> %p", async (command, routine) => {
   expect(await routinePublish(parse(command, repo), git)).toBe(routine);
 });
+
+// Parsing runs inside the OpenCode server, so no input may stall it.
+test.each(['$(<<"', '"$(', "$(<<'", "$((", "`$(", "<<E ", "'\"", "$("])(
+  "reads long malformed input quickly: %s",
+  (part) => {
+    const start = performance.now();
+    deletesUnknownTarget(parse(part.repeat(20_000 / part.length), "/p"));
+    expect(performance.now() - start).toBeLessThan(500);
+  },
+);
