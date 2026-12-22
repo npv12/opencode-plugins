@@ -1,0 +1,45 @@
+# @npv12/opencode-context-sidebar
+
+OpenCode **V2** TUI sidebar plugin that displays context window usage and token counts as a progress bar.
+
+Rendered as the first element of the sidebar at all times — the plugin prepends to `sidebar.content`, so it sits above every section the host appends.
+
+## Features
+
+- Full-width segmented progress bar with the usage percentage in the section header
+- Segments shade from success to warning to error along the bar, so a fuller bar reaches warmer colors
+- Labeled rows for tokens used / context window and cache hit rate
+- Mirrors the host's context math: last assistant step after the most recent compaction, respecting reverts
+- Updates in real-time via the reactive V2 data layer
+
+## Installation
+
+```bash
+opencode2 plugin add @npv12/opencode-context-sidebar
+```
+
+Or add to your `cli.json`:
+
+```json
+{
+  "plugins": ["@npv12/opencode-context-sidebar/tui"]
+}
+```
+
+Requires OpenCode `0.0.0-beta-17963` or compatible. Not compatible with V1.
+
+To avoid duplicating the built-in Context section, disable it:
+
+```json
+{
+  "plugins": ["@npv12/opencode-context-sidebar/tui", "-opencode.sidebar.context"]
+}
+```
+
+## Attribution
+
+This plugin is adapted from [streetturtle's context-progress plugin](https://github.com/streetturtle/opencode-better-sidebar/blob/main/plugins/context-progress/index.ts) in the [opencode-better-sidebar](https://github.com/streetturtle/opencode-better-sidebar) repository.
+
+## License
+
+MIT
