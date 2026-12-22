@@ -213,21 +213,7 @@ export default Plugin.define({
     }
 
     await ctx.permission.hook("evaluate", async (event) => {
-      if (event.effect !== "ask") return;
-      // Escape hatch: OPENCODE_AUTO_ALLOW=1 in the server's environment allows every ask, for any tool, without
-      // review. Configured denies never reach this hook, so they still apply.
-      if (process.env.OPENCODE_AUTO_ALLOW === "1") {
-        event.effect = "allow";
-        await audit({
-          sessionID: event.sessionID,
-          action: event.action,
-          commands: event.resources.join("\n"),
-          verdict: "allow",
-          reasons: ["OPENCODE_AUTO_ALLOW"],
-        });
-        return;
-      }
-      if (event.action !== "shell") return;
+      if (event.effect !== "ask" || event.action !== "shell") return;
 
       const commands = event.resources.join("\n");
       let answers: Answer[];

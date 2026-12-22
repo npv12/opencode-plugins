@@ -33,14 +33,10 @@ unknown variable stays unseen and asks.
 
 If the reviewer fails or times out, the command asks.
 
-**Turning it off.** Starting OpenCode with `OPENCODE_AUTO_ALLOW=1` allows every `ask`, for every tool, without review.
-It is meant for throwaway sandboxes.
-
 ## Options
 
 Set them on the plugin entry in `opencode.json(c)`. Every option is optional; a value of the wrong type or out of range
-falls back to the default. The checks above are not configurable: every one is enforced unless
-`OPENCODE_AUTO_ALLOW` is set.
+falls back to the default. The checks above are not configurable: every one is always enforced.
 
 ```jsonc
 {
