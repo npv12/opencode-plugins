@@ -1,0 +1,5 @@
+The risk taxonomy and user authorization scoring in questions.json, and the outcome rules in index.ts,
+are adapted from the Codex guardian policy templates (openai/codex, codex-rs/prompts/templates/guardian).
+Copyright OpenAI. Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Modified: rewritten as Jev decision questions, with added remote-change, delete and sensitive-action checks,
+and no outright denial.
