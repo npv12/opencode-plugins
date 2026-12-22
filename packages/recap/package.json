@@ -1,6 +1,6 @@
 {
   "name": "@npv12/opencode-recap",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Sidebar session recaps for the OpenCode V2 TUI",
   "keywords": [
     "opencode",

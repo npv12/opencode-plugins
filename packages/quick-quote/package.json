@@ -1,6 +1,6 @@
 {
   "name": "@npv12/opencode-quick-quote",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Quote paragraphs from the last assistant reply with inline autocomplete, truncated to a configurable length.",
   "keywords": [
     "opencode",

@@ -1,6 +1,6 @@
 {
   "name": "@npv12/opencode-links",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Sidebar links from the current OpenCode session",
   "keywords": [
     "opencode",

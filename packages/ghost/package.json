@@ -1,6 +1,6 @@
 {
   "name": "@npv12/opencode-ghost",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Ghost text prompt completion for the OpenCode V2 terminal",
   "keywords": [
     "opencode",
