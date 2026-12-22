@@ -1,13 +1,13 @@
 import type { Plugin } from '@opencode/plugin/tui';
-import { PredictionController } from './prediction/controller.mjs';
+import { PredictionController } from './prediction/controller';
 import { createInlineGhost } from './editor/ghost';
-import { insertPrediction, promptSnapshot, watchPrompt } from './editor/adapter.mjs';
-import { readOptions } from './opencode/options.mjs';
-import { completionStatus } from './opencode/diagnostics.mjs';
-import { completionSnapshot, INVALIDATING_EVENTS } from './opencode/snapshot.mjs';
-import { PredictionScheduler } from './opencode/scheduler.mjs';
+import { insertPrediction, promptSnapshot, watchPrompt } from './editor/adapter';
+import { readOptions } from './opencode/options';
+import { completionStatus } from './opencode/diagnostics';
+import { completionSnapshot, INVALIDATING_EVENTS } from './opencode/snapshot';
+import { PredictionScheduler } from './opencode/scheduler';
 import { registerPromptCommands, registerGlobalCommands } from './opencode/commands';
-import { nextWordChunk } from './prediction/word.mjs';
+import { nextWordChunk } from './prediction/word';
 
 type TuiRuntime = Pick<typeof import('@opentui/core'), 'Renderable' | 'Yoga'> & {
     createEffect: typeof import('solid-js').createEffect;

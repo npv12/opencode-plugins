@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readOptions, predictionModel } from '../src/opencode/options.mjs';
+import { readOptions, predictionModel } from '../src/opencode/options';
 
 test('options keep existing defaults and clamp numeric settings', () => {
   assert.deepEqual(readOptions({}), { automatic: true, debounceMs: 500, cooldownMs: 1500, timeoutMs: 7000 });

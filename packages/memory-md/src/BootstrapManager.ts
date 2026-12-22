@@ -1,5 +1,5 @@
-import { MemoryManager } from "./MemoryManager.js";
-import { MEMORY_AWARENESS_INSTRUCTIONS } from "./memoryInstructions.js";
+import { MemoryManager } from "./MemoryManager";
+import { MEMORY_AWARENESS_INSTRUCTIONS } from "./memoryInstructions";
 
 const BOOTSTRAP_TEMPLATE = (
   bootstrapPath: string

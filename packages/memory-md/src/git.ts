@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { promisify } from "node:util";
 
-import { getMemoryDir } from "./config.js";
+import { getMemoryDir } from "./config";
 
 const execFileAsync = promisify(execFile);
 

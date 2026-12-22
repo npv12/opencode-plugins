@@ -1,15 +1,15 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { atomicWrite } from "./atomicWrite.js";
-import { chunkMarkdown } from "./chunker.js";
-import { ensureDir, getMemoryDir } from "./config.js";
-import { embedText } from "./embedding.js";
-import { gitCommit } from "./git.js";
+import { atomicWrite } from "./atomicWrite";
+import { chunkMarkdown } from "./chunker";
+import { ensureDir, getMemoryDir } from "./config";
+import { embedText } from "./embedding";
+import { gitCommit } from "./git";
 import {
   extractTimestamps,
   removeTimestampEntries,
-} from "./timestampParser.js";
+} from "./timestampParser";
 import type {
   ContextFile,
   FileEntry,
@@ -17,9 +17,9 @@ import type {
   MemoryConfig,
   MonthGroup,
   SemanticSearchResult,
-} from "./types.js";
-import { checkLineLimit } from "./validation.js";
-import { clearIndexes, upsertFile } from "./vector-store.js";
+} from "./types";
+import { checkLineLimit } from "./validation";
+import { clearIndexes, upsertFile } from "./vector-store";
 
 interface FileList {
   root: string[];

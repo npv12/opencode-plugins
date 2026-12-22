@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completionStatus } from '../src/opencode/diagnostics.mjs';
+import { completionStatus } from '../src/opencode/diagnostics';
 
 const snapshot = {
   presentable: true,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { SessionMessageInfo } from "@opencode/client";
-import { createSessionMessageCache, mergeSessionMessages } from "../src/history.ts";
+import { createSessionMessageCache, mergeSessionMessages } from "../src/history";
 
 function message(id: string, created: number): SessionMessageInfo {
   return { id, type: "user", time: { created }, content: [] } as unknown as SessionMessageInfo;

@@ -8,7 +8,7 @@ import {
   type Renderable,
 } from "@opentui/core"
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js"
-import { blockquote, filterParagraphs, latestReplies, paragraphs, quoteTrigger, readMaxQuoteChars, truncateParagraph } from "./quotes.js"
+import { blockquote, filterParagraphs, latestReplies, paragraphs, quoteTrigger, readMaxQuoteChars, truncateParagraph } from "./quotes"
 
 type Prompt = { readonly sessionID?: string; readonly mode: "normal" | "shell" }
 

@@ -1,6 +1,6 @@
-import { promptSnapshot } from '../editor/adapter.mjs';
-import { buildContext } from '../prediction/context.mjs';
-import { predictionModel } from './options.mjs';
+import { promptSnapshot } from '../editor/adapter';
+import { buildContext } from '../prediction/context';
+import { predictionModel } from './options';
 
 /** Events that dismiss a shown or in-flight prediction for the active session. */
 export const INVALIDATING_EVENTS = new Set([

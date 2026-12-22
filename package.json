@@ -1,0 +1,49 @@
+{
+  "name": "opencode-plugins",
+  "private": true,
+  "type": "module",
+  "workspaces": {
+    "packages": [
+      "packages/*"
+    ],
+    "catalog": {
+      "@opencode/client": "2.2.0",
+      "@opencode/plugin": "2.2.0",
+      "@opencode/theme": "2.1.0",
+      "@opentui/core": "0.6.6",
+      "@opentui/keymap": "0.6.6",
+      "@opentui/solid": "0.6.6",
+      "@types/bun": "1.4.0",
+      "solid-js": "1.9.12",
+      "typescript": "5.9.3",
+      "prettier": "3.8.1"
+    },
+    "catalogs": {
+      "peer": {
+        "@opentui/core": ">=0.5.17",
+        "@opentui/solid": ">=0.5.17",
+        "solid-js": "^1.9.12"
+      }
+    }
+  },
+  "scripts": {
+    "format": "prettier --write .",
+    "build": "bun run --filter './packages/*' build",
+    "check": "prettier --check . && tsc && bun run build && bun run --filter './packages/*' test",
+    "release": "bun scripts/release.ts"
+  },
+  "devDependencies": {
+    "@opencode/client": "catalog:",
+    "@opencode/plugin": "catalog:",
+    "@opencode/theme": "catalog:",
+    "@opentui/core": "catalog:",
+    "@opentui/keymap": "catalog:",
+    "@opentui/solid": "catalog:",
+    "@types/bun": "catalog:",
+    "prettier": "catalog:",
+    "solid-js": "catalog:",
+    "typescript": "catalog:",
+    "vite": "^8.3.5",
+    "vite-plugin-solid": "^2.11.14"
+  }
+}

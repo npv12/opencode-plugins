@@ -1,6 +1,6 @@
 import type { Plugin } from '@opencode/plugin/tui';
-import { focusedPrompt } from '../editor/adapter.mjs';
-import { PLUGIN_ID } from '../identity.mjs';
+import { focusedPrompt } from '../editor/adapter';
+import { PLUGIN_ID } from '../identity';
 
 type KeyEvent = { preventDefault(): void; stopPropagation(): void };
 

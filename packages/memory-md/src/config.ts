@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import type { MemoryConfig } from "./types.js";
+import type { MemoryConfig } from "./types";
 
 export function getMemoryDir(): string {
   const home = os.homedir();

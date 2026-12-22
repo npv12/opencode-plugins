@@ -1,33 +1,7 @@
 {
-  "$schema": "https://json.schemastore.org/package.json",
   "name": "@npv12/opencode-quick-quote",
   "version": "0.1.0",
   "description": "Quote paragraphs from the last assistant reply with inline autocomplete, truncated to a configurable length.",
-  "type": "module",
-  "exports": {
-    "./tui": {
-      "types": "./dist/tui.d.ts",
-      "import": "./dist/tui.js",
-      "default": "./dist/tui.js"
-    },
-    "./gui-experimental": "./dist/gui-experimental.cjs"
-  },
-  "files": [
-    "dist",
-    "tui.js",
-    "README.md",
-    "LICENSE"
-  ],
-  "scripts": {
-    "build": "tsc -p tsconfig.build.json && vite build",
-    "typecheck": "tsc --noEmit",
-    "test": "bun --conditions=browser test",
-    "check": "bun run build && bun run test && bun run typecheck",
-    "smoke": "bun -e \"import('./dist/tui.js').then((m) => { if (!m.default?.id || typeof m.default.setup !== 'function') throw new Error('missing V2 CLI plugin export') })\" && bun --conditions=import -e \"if (typeof require('./dist/gui-experimental.cjs').default?.setup !== 'function') throw new Error('missing GUI plugin export')\"",
-    "pack:dry-run": "bun pm pack --dry-run",
-    "prepack": "bun run build && bun run smoke",
-    "prepublishOnly": "bun run prepack && bun run typecheck"
-  },
   "keywords": [
     "opencode",
     "opencode-plugin",
@@ -46,32 +20,40 @@
     }
   ],
   "license": "MIT",
+  "homepage": "https://github.com/npv12/opencode-plugins/tree/main/packages/quick-quote#readme",
+  "bugs": {
+    "url": "https://github.com/npv12/opencode-plugins/issues"
+  },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/npv12/opencode-quick-quote.git"
+    "url": "git+https://github.com/npv12/opencode-plugins.git",
+    "directory": "packages/quick-quote"
   },
-  "bugs": {
-    "url": "https://github.com/npv12/opencode-quick-quote/issues"
+  "type": "module",
+  "exports": {
+    "./tui": "./dist/tui.js",
+    "./gui-experimental": "./dist/gui-experimental.cjs"
   },
-  "homepage": "https://github.com/npv12/opencode-quick-quote#readme",
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun ../../scripts/build.ts",
+    "test": "bun test --conditions=browser --preload @opentui/solid/preload"
   },
   "dependencies": {
-    "@opencode/plugin": "2.2.0",
+    "@opencode/plugin": "catalog:",
     "marked": "17.0.1"
   },
   "peerDependencies": {
-    "@opentui/core": ">=0.5.17",
-    "solid-js": "^1.9.0"
+    "@opentui/core": "catalog:peer",
+    "@opentui/solid": "catalog:peer",
+    "solid-js": "catalog:peer"
   },
-  "devDependencies": {
-    "@opencode/theme": "2.0.28",
-    "@opentui/core": "0.5.17",
-    "@types/bun": "^1.4.0",
-    "typescript": "^5.9.3",
-    "vite": "^8.3.5",
-    "vite-plugin-solid": "^2.11.14"
+  "engines": {
+    "opencode": ">=2.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

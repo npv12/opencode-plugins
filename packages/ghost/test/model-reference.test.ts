@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Model } from '@opencode/plugin';
-import { predictionModel } from '../src/opencode/options.mjs';
+import { predictionModel } from '../src/opencode/options';
 
 // Compare against the real OpenCode SDK without adding a runtime dependency.
 // An explicit selector must not inspect or change the current session model.

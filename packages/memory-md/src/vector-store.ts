@@ -1,8 +1,8 @@
 import path from "path";
 import { LocalIndex } from "vectra";
 
-import { getMemoryDir } from "./config.js";
-import { EMBEDDING_VERSION, hashContent } from "./embedding.js";
+import { getMemoryDir } from "./config";
+import { EMBEDDING_VERSION, hashContent } from "./embedding";
 
 type IndexType = "root" | "daily" | "project";
 

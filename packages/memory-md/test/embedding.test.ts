@@ -4,7 +4,7 @@ import {
   EMBEDDING_MODEL_ID,
   EMBEDDING_VERSION,
   formatEmbeddingInput,
-} from "../src/embedding.js";
+} from "../src/embedding";
 
 test("uses the Snowflake Arctic embedding contract", () => {
   expect(EMBEDDING_MODEL_ID).toBe(

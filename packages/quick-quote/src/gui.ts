@@ -1,5 +1,5 @@
 import { Command, Plugin } from "@opencode/plugin/gui"
-import { filterParagraphs, latestReplies, paragraphs, readMaxQuoteChars, truncateParagraph } from "./quotes.js"
+import { filterParagraphs, latestReplies, paragraphs, readMaxQuoteChars, truncateParagraph } from "./quotes"
 
 export default Plugin.define({
   setup(ctx) {

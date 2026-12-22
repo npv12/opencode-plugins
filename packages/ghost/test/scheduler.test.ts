@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PredictionScheduler } from '../src/opencode/scheduler.mjs';
+import { PredictionScheduler } from '../src/opencode/scheduler';
 
 function fixture(options = {}) {
   let now = 0, id = 0, unavailable = 0;

@@ -1,4 +1,4 @@
-import { hashContent } from "./embedding.js";
+import { hashContent } from "./embedding";
 
 export interface Chunk {
   text: string;

@@ -1,0 +1,39 @@
+{
+  "name": "@npv12/opencode-openrouter-free",
+  "version": "0.1.0",
+  "description": "Hides every OpenRouter model that is not free from OpenCode",
+  "keywords": [
+    "opencode",
+    "opencode-plugin"
+  ],
+  "author": "npv12",
+  "license": "MIT",
+  "homepage": "https://github.com/npv12/opencode-plugins/tree/main/packages/openrouter-free#readme",
+  "bugs": {
+    "url": "https://github.com/npv12/opencode-plugins/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/npv12/opencode-plugins.git",
+    "directory": "packages/openrouter-free"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun ../../scripts/build.ts"
+  },
+  "dependencies": {
+    "@opencode/plugin": "catalog:"
+  },
+  "engines": {
+    "opencode": ">=2.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

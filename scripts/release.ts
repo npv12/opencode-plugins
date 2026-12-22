@@ -1,0 +1,120 @@
+// Publishes every plugin with a feat, fix, perf, refactor, revert or breaking commit since its version on npm.
+// npm is the source of truth, so an update whose publish failed is picked up again on the next run.
+//
+//   bun run release                  every plugin with an update
+//   bun run release tps links        only these, even without a releasable commit (e.g. after a shared dependency bump)
+//   bun run release --dry-run [...]  print the plan and stop
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { $ } from "bun"
+
+type Level = "major" | "minor" | "patch"
+type Release = { dir: string; name: string; from: string | undefined; to: string; notes: string }
+
+const args = process.argv.slice(2)
+const dryRun = args.includes("--dry-run")
+const only = args.filter((arg) => !arg.startsWith("--"))
+const ci = process.env.GITHUB_ACTIONS === "true"
+
+const dirs = (await readdir("packages")).sort()
+const unknown = only.filter((dir) => !dirs.includes(dir))
+if (unknown.length) throw new Error(`No such plugin: ${unknown.join(", ")}. Choose from ${dirs.join(", ")}`)
+
+async function publishedVersion(name: string): Promise<string | undefined> {
+  const response = await fetch(`https://registry.npmjs.org/${name.replace("/", "%2f")}`, { cache: "no-store" })
+  if (response.status === 404) return undefined
+  if (!response.ok) throw new Error(`npm answered ${response.status} for ${name}`)
+  return ((await response.json()) as { "dist-tags": { latest: string } })["dist-tags"].latest
+}
+
+function levelOf(subject: string, body: string): Level | undefined {
+  const match = /^(\w+)(?:\([^)]*\))?(!)?:/.exec(subject)
+  if (match?.[2] || /^BREAKING[ -]CHANGE:/m.test(body)) return "major"
+  if (match?.[1] === "feat") return "minor"
+  return /^(?:fix|perf|refactor|revert)$/.test(match?.[1] ?? "") ? "patch" : undefined
+}
+
+function bump(version: string, level: Level): string {
+  const [major, minor, patch] = version.split(".").map(Number)
+  // Before 1.0 a breaking change is a minor bump.
+  if (level === "major" && major > 0) return `${major + 1}.0.0`
+  return level === "patch" ? `${major}.${minor}.${patch + 1}` : `${major}.${minor + 1}.0`
+}
+
+async function plan(dir: string): Promise<Release | undefined> {
+  const pkg = JSON.parse(await readFile(`packages/${dir}/package.json`, "utf8"))
+  const from = await publishedVersion(pkg.name)
+  if (!from) return { dir, name: pkg.name, from, to: pkg.version, notes: "First release." }
+  const tag = `${dir}@${from}`
+  if (!(await $`git tag --list ${tag}`.text()).trim()) {
+    throw new Error(`${pkg.name}@${from} is on npm but tag ${tag} is missing. Tag the commit it was published from.`)
+  }
+  const log = await $`git log --no-merges --format=%s%x00%b%x1e ${`${tag}..HEAD`} -- ${`packages/${dir}`}`.text()
+  const levels: Level[] = []
+  const subjects: string[] = []
+  for (const entry of log.split("\x1e").map((text) => text.trim()).filter(Boolean)) {
+    const [subject, body = ""] = entry.split("\0")
+    const level = levelOf(subject, body)
+    if (!level) continue
+    levels.push(level)
+    subjects.push(`- ${subject}`)
+  }
+  if (!levels.length && !only.includes(dir)) return undefined
+  const level = (["major", "minor"] as const).find((value) => levels.includes(value)) ?? "patch"
+  const notes = subjects.join("\n") || "Updated shared dependencies or tooling."
+  return { dir, name: pkg.name, from, to: bump(from, level), notes }
+}
+
+const releases = (await Promise.all((only.length ? only : dirs).map(plan))).filter((item) => item !== undefined)
+if (!releases.length) {
+  console.log("Nothing to publish.")
+  process.exit(0)
+}
+for (const { name, from, to, notes } of releases) console.log(`${name} ${from ?? "(new)"} -> ${to}\n${notes}\n`)
+if (dryRun) process.exit(0)
+
+if (!ci && (await $`git status --porcelain`.text()).trim()) throw new Error("Commit or stash your changes first.")
+
+const out = await mkdtemp(join(tmpdir(), "opencode-plugins-"))
+const done: Release[] = []
+const failed: string[] = []
+for (const release of releases) {
+  const cwd = `packages/${release.dir}`
+  const manifest = `${cwd}/package.json`
+  const before = await readFile(manifest, "utf8")
+  try {
+    // Trusted publishing only works for packages that already exist on npm.
+    if (ci && !release.from) throw new Error(`not on npm yet: run \`bun run release ${release.dir}\` once locally`)
+    await writeFile(manifest, before.replace(/("version":\s*)"[^"]*"/, `$1"${release.to}"`))
+    if (JSON.parse(before).scripts?.build) await $`bun run build`.cwd(cwd)
+    // Packed with bun because npm does not resolve catalog: versions.
+    const tarball = join(out, `${release.dir}.tgz`)
+    await $`bun pm pack --ignore-scripts --filename ${tarball}`.cwd(cwd)
+    await $`npm publish ${tarball} --access public --ignore-scripts ${ci ? "--provenance" : "--provenance=false"}`
+    done.push(release)
+  } catch (error) {
+    await writeFile(manifest, before)
+    failed.push(release.name)
+    console.error(`${release.name} was not published: ${error instanceof Error ? error.message : error}`)
+  }
+}
+
+if (done.length) {
+  await $`bun install --lockfile-only`
+  const tags = done.map(({ dir, to }) => `${dir}@${to}`)
+  await $`git add bun.lock ${done.map(({ dir }) => `packages/${dir}/package.json`)}`
+  // A first release publishes the version already in package.json, so there may be nothing to commit.
+  if ((await $`git diff --cached --quiet`.nothrow()).exitCode) {
+    await $`git commit -m ${`chore: release ${tags.join(", ")}`}`
+  }
+  for (const tag of tags) await $`git tag ${tag}`
+  await $`git push --atomic origin HEAD:main ${tags.map((tag) => `refs/tags/${tag}`)}`
+  for (const { dir, to, notes } of done) {
+    await $`gh release create ${`${dir}@${to}`} --title ${`${dir} ${to}`} --notes ${notes} --verify-tag`
+  }
+}
+if (failed.length) {
+  console.error(`Failed: ${failed.join(", ")}`)
+  process.exit(1)
+}

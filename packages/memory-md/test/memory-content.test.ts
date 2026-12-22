@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { chunkMarkdown } from "../src/chunker.js";
-import { removeTimestampEntries } from "../src/timestampParser.js";
+import { chunkMarkdown } from "../src/chunker";
+import { removeTimestampEntries } from "../src/timestampParser";
 
 test("chunks heading bodies without losing the document introduction", () => {
   const chunks = chunkMarkdown(

@@ -1,4 +1,4 @@
-import { pipeline } from "@huggingface/transformers";
+import { pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -14,11 +14,11 @@ const QUERY_PREFIX = "query: ";
 
 type EmbeddingTask = "search_document" | "search_query";
 
-let embedder: any = null;
+let embedder: FeatureExtractionPipeline | null = null;
 let initPromise: Promise<void> | null = null;
 
 function getModelCachePath(): string {
-  const pluginDir = path.dirname(path.dirname(__dirname));
+  const pluginDir = path.dirname(path.dirname(import.meta.dirname));
   return path.join(
     pluginDir,
     "node_modules",
@@ -91,7 +91,7 @@ async function initEmbedder(): Promise<void> {
   await initPromise;
 }
 
-async function getEmbedder(): Promise<any> {
+async function getEmbedder(): Promise<FeatureExtractionPipeline> {
   if (!embedder) {
     await initEmbedder();
   }

@@ -5,9 +5,9 @@ import {
   PREDICTION_PROMPT,
   makePredictionPrompt,
   parsePrediction,
-} from '../src/prediction/prompt.mjs';
-import { PredictionController } from '../src/prediction/controller.mjs';
-import { INVALIDATING_EVENTS } from '../src/opencode/snapshot.mjs';
+} from '../src/prediction/prompt';
+import { PredictionController } from '../src/prediction/controller';
+import { INVALIDATING_EVENTS } from '../src/opencode/snapshot';
 
 const flush = async (ticks = 4) => {
   for (let i = 0; i < ticks; i += 1) await new Promise((resolve) => setImmediate(resolve));

@@ -1,19 +1,19 @@
 import { Plugin } from "@opencode/plugin";
 
-import { BootstrapManager } from "./BootstrapManager.js";
-import { MemoryManager } from "./MemoryManager.js";
-import { getProjectNameFromDirectory, loadConfig } from "./config.js";
+import { BootstrapManager } from "./BootstrapManager";
+import { MemoryManager } from "./MemoryManager";
+import { getProjectNameFromDirectory, loadConfig } from "./config";
 import {
   BOOTSTRAP_INSTRUCTIONS,
   MEMORY_AWARENESS_INSTRUCTIONS,
-} from "./memoryInstructions.js";
-import type { SessionState } from "./types.js";
+} from "./memoryInstructions";
+import type { SessionState } from "./types";
 import {
   validateAction,
   validateContent,
   validateTarget,
   validateTimestamp,
-} from "./validation.js";
+} from "./validation";
 
 const sessionStates = new Map<string, SessionState>();
 

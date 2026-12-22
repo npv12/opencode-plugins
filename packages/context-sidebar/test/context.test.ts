@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ModelInfo, SessionMessageInfo } from "@opencode/client";
-import { calculateCacheHitPercent, calculateUsage, lastAssistantWithUsage } from "../src/context.ts";
+import { calculateCacheHitPercent, calculateUsage, lastAssistantWithUsage } from "../src/context";
 
 const model = { providerID: "provider", id: "model", limit: { context: 1_000 } } as ModelInfo;
 

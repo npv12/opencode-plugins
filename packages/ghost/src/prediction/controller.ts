@@ -1,4 +1,4 @@
-import { makePredictionPrompt, parsePrediction } from './prompt.mjs';
+import { makePredictionPrompt, parsePrediction } from './prompt';
 
 const MAX_ATTEMPTS = 200;
 const TIMEOUT = Symbol('prediction-timeout');

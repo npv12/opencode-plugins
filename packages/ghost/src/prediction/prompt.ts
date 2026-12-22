@@ -1,4 +1,4 @@
-import { contextText } from './context.mjs';
+import { contextText } from './context';
 
 const COMMON_RULES = [
   '- Reply in the same language the user writes in.',
