@@ -77,7 +77,10 @@ if (!releases.length) {
 for (const { name, from, to, notes } of releases) console.log(`${name} ${from ?? "(new)"} -> ${to}\n${notes}\n`);
 if (dryRun) process.exit(0);
 
-if (!ci && (await $`git status --porcelain`.text()).trim()) throw new Error("Commit or stash your changes first.");
+if (!ci) {
+  if ((await $`git branch --show-current`.text()).trim() !== "main") throw new Error("Switch to main first.");
+  if ((await $`git status --porcelain`.text()).trim()) throw new Error("Commit or stash your changes first.");
+}
 
 const out = await mkdtemp(join(tmpdir(), "opencode-plugins-"));
 const done: Release[] = [];
@@ -94,7 +97,12 @@ for (const release of releases) {
     // Packed with bun because npm does not resolve catalog: versions.
     const tarball = join(out, `${release.dir}.tgz`);
     await $`bun pm pack --ignore-scripts --filename ${tarball}`.cwd(cwd);
-    await $`npm publish ${tarball} --access public --ignore-scripts ${ci ? "--provenance" : "--provenance=false"}`;
+    const provenance = ci ? "--provenance" : "--provenance=false";
+    // Not run through $: npm only asks for a one-time password when it is connected to the terminal.
+    const publish = Bun.spawn(["npm", "publish", tarball, "--access", "public", "--ignore-scripts", provenance], {
+      stdio: ["inherit", "inherit", "inherit"],
+    });
+    if (await publish.exited) throw new Error("npm publish failed, see above");
     done.push(release);
   } catch (error) {
     await writeFile(manifest, before);
@@ -112,9 +120,14 @@ if (done.length) {
     await $`git commit -m ${`chore: release ${tags.join(", ")}`}`;
   }
   for (const tag of tags) await $`git tag ${tag}`;
-  await $`git push --atomic origin HEAD:main ${tags.map((tag) => `refs/tags/${tag}`)}`;
+  // Tags go first and on their own: the next release needs them, while the version commit can be rejected when main
+  // moved in the meantime, and nothing depends on it.
+  await $`git push origin ${tags.map((tag) => `refs/tags/${tag}`)}`;
+  if ((await $`git push origin HEAD:main`.nothrow()).exitCode) failed.push("the version commit on main");
   for (const { dir, to, notes } of done) {
-    await $`gh release create ${`${dir}@${to}`} --title ${`${dir} ${to}`} --notes ${notes} --verify-tag`;
+    const tag = `${dir}@${to}`;
+    const created = await $`gh release create ${tag} --title ${`${dir} ${to}`} --notes ${notes} --verify-tag`.nothrow();
+    if (created.exitCode) failed.push(`the GitHub release ${tag}`);
   }
 }
 if (failed.length) {

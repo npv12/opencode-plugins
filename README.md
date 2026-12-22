@@ -62,8 +62,11 @@ npm only accepts the workflow for packages that already exist, so the first vers
 ```sh
 npm login
 bun run release <folder>
-npx npm@latest trust github @npv12/opencode-<folder> --repo npv12/opencode-plugins --file publish.yml
+npx npm@latest trust github @npv12/opencode-<folder> --repo npv12/opencode-plugins --file publish.yml --allow-publish
 ```
+
+A package that was published from another repository needs its old trusted publisher removed first: find its ID with
+`npx npm@latest trust list <package>` and pass it to `npx npm@latest trust revoke <package> --id=<id>`.
 
 ## History
 
