@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { Plugin } from "@opencode/plugin/tui";
 import { readOptions, predictionModel } from "../src/opencode/options";
 
 test("options keep existing defaults and clamp numeric settings", () => {
@@ -18,7 +19,14 @@ type Selected = { providerID: string; modelID: string; variant: string };
 function context(options: Record<string, unknown> = {}, variants = ["high", "low", "minimal"]) {
   const selected: Selected = { providerID: "test", modelID: "fast", variant: "high" };
   const current = (): Selected | undefined => selected;
-  return { options, selected, ui: { model: { current, variant: { list: () => variants } } } };
+  const list: Plugin.Context["data"]["location"]["model"]["list"] = () => undefined;
+  return {
+    options,
+    selected,
+    location: undefined,
+    data: { location: { model: { list } } },
+    ui: { model: { current, variant: { list: () => variants } } },
+  };
 }
 
 test("prediction model prefers minimal then low without changing the selected variant", () => {
@@ -32,6 +40,18 @@ test("prediction model prefers minimal then low without changing the selected va
     assert.deepEqual(predictionModel(host), { providerID: "test", id: "fast", variant: expected });
     assert.equal(host.selected.variant, "high");
   }
+});
+
+test("the default model is used only when the catalog has it and no model is configured", () => {
+  const catalog = (id: string) =>
+    [{ providerID: "opencode-go", id }] as unknown as ReturnType<Plugin.Context["data"]["location"]["model"]["list"]>;
+  const fallback = predictionModel(context());
+  const host = context();
+  host.data.location.model.list = () => catalog("other");
+  assert.deepEqual(predictionModel(host), fallback);
+  host.data.location.model.list = () => catalog("hy4-flash");
+  assert.deepEqual(predictionModel(host), { providerID: "opencode-go", id: "hy4-flash", variant: "none" });
+  assert.deepEqual(predictionModel({ ...host, options: { model: null } }), fallback);
 });
 
 test("explicit prediction model is used as-is; incomplete configuration does not fall back", () => {

@@ -147,7 +147,9 @@ async function fixture(mode: "light" | "dark" = "dark", options: Record<string, 
         },
       },
     },
+    location: undefined,
     data: {
+      location: { model: { list: () => undefined } },
       listen: (handler: NonNullable<typeof events>) => {
         events = handler;
         return () => {

@@ -48,8 +48,13 @@ function modelReference(selection: unknown): PredictionModel | undefined {
   return { providerID, id, variant };
 }
 
+// Fast and cheap, with reasoning off. Used unless another model is configured, when the catalog has it.
+const DEFAULT_MODEL = { providerID: "opencode-go", id: "hy4-flash", variant: "none" };
+
 type ModelContext = {
   options: Options;
+  location: Plugin.Context["location"];
+  data: { location: { model: Pick<Plugin.Context["data"]["location"]["model"], "list"> } };
   ui: {
     model: Pick<Plugin.Context["ui"]["model"], "current"> & {
       variant: Pick<Plugin.Context["ui"]["model"]["variant"], "list">;
@@ -60,6 +65,11 @@ type ModelContext = {
 export function predictionModel(context: ModelContext): PredictionModel | undefined {
   const configured = context.options.model;
   if (configured != null) return modelReference(configured);
+  // null asks for the prompt's model.
+  const available = context.data.location.model
+    .list(context.location)
+    ?.some((model) => model.providerID === DEFAULT_MODEL.providerID && model.id === DEFAULT_MODEL.id);
+  if (configured === undefined && available) return DEFAULT_MODEL;
   const selected = context.ui.model.current();
   if (!selected) return undefined;
   const variants = context.ui.model.variant.list();

@@ -10,7 +10,8 @@ function resolve(selector: unknown) {
     current: () => assert.fail("must not read the session model"),
     variant: { list: () => assert.fail("must not read the session variants") },
   };
-  return predictionModel({ options: { model: selector }, ui: { model } });
+  const data = { location: { model: { list: () => assert.fail("must not read the catalog") } } };
+  return predictionModel({ options: { model: selector }, location: undefined, data, ui: { model } });
 }
 
 test("string selectors match the OpenCode SDK model-reference parser", () => {

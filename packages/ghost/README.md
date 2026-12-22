@@ -99,13 +99,13 @@ Use an object instead of the plugin string in `cli.json` to customize completion
 }
 ```
 
-| Option             | Default              | Range                                      |
-| ------------------ | -------------------- | ------------------------------------------ |
-| `automatic`        | `true`               | `true` or `false`                          |
-| `typingDebounceMs` | `500`                | 100-5000 ms                                |
-| `cooldownMs`       | `1500`               | 0-10000 ms                                 |
-| `timeoutMs`        | `7000`               | 1000-15000 ms                              |
-| `model`            | Current prompt model | OpenCode `provider/model#variant` selector |
+| Option             | Default                      | Range                                      |
+| ------------------ | ---------------------------- | ------------------------------------------ |
+| `automatic`        | `true`                       | `true` or `false`                          |
+| `typingDebounceMs` | `500`                        | 100-5000 ms                                |
+| `cooldownMs`       | `1500`                       | 0-10000 ms                                 |
+| `timeoutMs`        | `7000`                       | 1000-15000 ms                              |
+| `model`            | `opencode-go/hy4-flash#none` | OpenCode `provider/model#variant` selector |
 
 For slower providers, set `timeoutMs` to `15000`. Completion status shows the
 configured timeout and a sanitized English error when a request fails. Increasing
@@ -125,7 +125,8 @@ use OpenCode's expanded form:
 }
 ```
 
-Without `model` (or with `null`), completion follows the prompt's model
+Without `model`, completion uses `opencode-go/hy4-flash#none` when your catalog has it.
+Otherwise, or with `null`, completion follows the prompt's model
 and uses an available `minimal` or `low` variant. An explicit selector uses only
 its own variant, or the model default if omitted; it never switches the main
 session model. Providers and credentials stay in OpenCode's configuration.
