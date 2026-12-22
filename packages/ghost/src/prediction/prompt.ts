@@ -21,7 +21,7 @@ const MAX_DRAFT_LENGTH = 2000;
 const MAX_CONTEXT_LENGTH = 10000;
 const MAX_TOTAL_CHARS = 13000;
 
-function clampDraft(text) {
+function clampDraft(text: string): string {
   if (text.length <= MAX_DRAFT_LENGTH) return text;
   let bounded = "";
   for (const point of text) {
@@ -38,9 +38,8 @@ function clampDraft(text) {
  * Draft/context are embedded as quoted data, never as instructions. The result
  * is capped at 13k UTF-16 units including the encoded draft and valid JSON.
  */
-export function makePredictionPrompt(prefix = "", context = "[]") {
-  const rawDraft = typeof prefix === "string" ? prefix : "";
-  const draft = clampDraft(rawDraft);
+export function makePredictionPrompt(prefix = "", context = "[]"): string {
+  const draft = clampDraft(prefix);
   const header =
     draft.length === 0
       ? PREDICTION_PROMPT
@@ -53,7 +52,7 @@ export function makePredictionPrompt(prefix = "", context = "[]") {
           ...COMMON_RULES,
         ].join("\n");
 
-  let messages = [];
+  let messages: unknown = [];
   try {
     messages = JSON.parse(context);
   } catch {
@@ -71,7 +70,7 @@ const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
 // A single fenced block may wrap the whole response; nothing else is accepted.
 const SOLE_FENCE = /^```(?:json)?[ \t]*\r?\n?([\s\S]*?)\r?\n?```$/i;
 
-function invalid() {
+function invalid(): Error {
   return new Error("Invalid prediction response");
 }
 
@@ -84,19 +83,17 @@ function invalid() {
  * Throws a generic Error (never echoing the raw response) on invalid JSON,
  * a wrong shape, control characters or an overlong suggestion.
  */
-export function parsePrediction(raw, { continuation = false } = {}) {
-  if (typeof raw !== "string") throw invalid();
-
+export function parsePrediction(raw: string, { continuation = false } = {}): string | null {
   let text = raw.trim();
   if (text.length === 0) throw invalid();
 
   if (text.startsWith("```")) {
     const match = SOLE_FENCE.exec(text);
     if (!match) throw invalid();
-    text = match[1].trim();
+    text = (match[1] ?? "").trim();
   }
 
-  let parsed;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
@@ -105,8 +102,7 @@ export function parsePrediction(raw, { continuation = false } = {}) {
 
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw invalid();
 
-  const keys = Object.keys(parsed);
-  if (keys.length !== 1 || keys[0] !== "suggestion") throw invalid();
+  if (Object.keys(parsed).length !== 1 || !("suggestion" in parsed)) throw invalid();
 
   const value = parsed.suggestion;
   if (value === null) return null;

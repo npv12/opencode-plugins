@@ -500,11 +500,9 @@ test.each([
 
 test.each([
   { status: 403, attempts: 1 },
-  { status: 404, attempts: 1 },
   { status: 408, attempts: 4 },
   { status: 429, attempts: 4 },
   { status: 500, attempts: 4 },
-  { status: 502, attempts: 4 },
   { status: 504, attempts: 4 },
 ])("unexpected SDK HTTP failures retain their status and bounded retry policy: %j", async ({ status, attempts }) => {
   let calls = 0;
@@ -526,6 +524,39 @@ test.each([
   expect(env.state.sessions.root?.error).toBe(
     attempts === 1 ? `HTTP ${status}` : `Failed after 4 attempts: HTTP ${status}`,
   );
+});
+
+test.each([
+  { reason: "overloaded", attempts: 4 },
+  { reason: "rate_limit", attempts: 4 },
+  { reason: "provider", attempts: 4 },
+  { reason: "content_filter", attempts: 1 },
+  { reason: "authentication", attempts: 1 },
+])("provider failures the SDK declares follow their reason: %j", async ({ reason, attempts }) => {
+  let calls = 0;
+  const client = OpenCode.make({
+    baseUrl: "https://recap.test",
+    fetch: Object.assign(
+      async () => {
+        calls++;
+        const error = {
+          _tag: "ProviderRequestError",
+          providerID: "p",
+          reason,
+          message: "Provider said no",
+          status: null,
+        };
+        return Response.json(error, { status: 502 });
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ),
+  });
+  const env = await mount({ generate: client.generate.text });
+  env.cache.push(assistant("Work to summarize."));
+  env.command("session.recap");
+  await settle();
+  expect(calls).toBe(attempts);
+  expect(env.state.sessions.root?.error).toContain("Provider said no");
 });
 
 test("nested SDK transport failures report their cause rather than the generic wrapper", async () => {

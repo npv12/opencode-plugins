@@ -36,7 +36,7 @@ function levelOf(subject: string, body: string): Level | undefined {
 }
 
 function bump(version: string, level: Level): string {
-  const [major, minor, patch] = version.split(".").map(Number);
+  const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
   // Before 1.0 a breaking change is a minor bump.
   if (level === "major" && major > 0) return `${major + 1}.0.0`;
   return level === "patch" ? `${major}.${minor}.${patch + 1}` : `${major}.${minor + 1}.0`;
@@ -57,7 +57,7 @@ async function plan(dir: string): Promise<Release | undefined> {
     .split("\x1e")
     .map((text) => text.trim())
     .filter(Boolean)) {
-    const [subject, body = ""] = entry.split("\0");
+    const [subject = "", body = ""] = entry.split("\0");
     const level = levelOf(subject, body);
     if (!level) continue;
     levels.push(level);

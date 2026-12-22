@@ -29,8 +29,8 @@ test("a small context budget preserves the newest message instead of older ones 
   assert.ok(value.text.length <= 150);
 });
 
-const userText = (text) => ({ role: "user", text });
-const assistantText = (text) => ({ role: "assistant", text });
+const userText = (text: string) => ({ role: "user", text });
+const assistantText = (text: string) => ({ role: "assistant", text });
 
 test("selects only user and assistant text and ignores tools, reasoning, files and system", () => {
   const { text } = buildContext([
@@ -63,7 +63,7 @@ test("selects only user and assistant text and ignores tools, reasoning, files a
 });
 
 test("keeps at most four messages, favouring the newest", () => {
-  const messages = [];
+  const messages: unknown[] = [];
   for (let i = 0; i < 10; i += 1) {
     messages.push(userText(`user-${i}`));
     messages.push(assistantText(`assistant-${i}`));
@@ -71,7 +71,7 @@ test("keeps at most four messages, favouring the newest", () => {
   const parsed = JSON.parse(buildContext(messages).text);
   assert.equal(parsed.length, 4);
   assert.deepEqual(
-    parsed.map((entry) => entry.text),
+    parsed.map((entry: { text: string }) => entry.text),
     ["user-8", "assistant-8", "user-9", "assistant-9"],
   );
 });
@@ -159,7 +159,7 @@ test("bounds large Unicode text without splitting surrogate pairs", () => {
   const parsed = JSON.parse(text);
   assert.equal(parsed.length, 1);
   for (const char of parsed[0].text) {
-    assert.ok(char.codePointAt(0) <= 0x10ffff);
+    assert.ok((char.codePointAt(0) ?? 0) <= 0x10ffff);
   }
 });
 

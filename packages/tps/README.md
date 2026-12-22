@@ -19,13 +19,11 @@ OpenCode V2 TUI plugin showing live TPS (tokens per second) and average TTFT
 opencode plugin add @npv12/opencode-tps
 ```
 
-Or add to your `opencode.json`:
+Or add to your `cli.json`:
 
 ```json
 {
-  "plugins": {
-    "@npv12/opencode-tps": {}
-  }
+  "plugins": ["@npv12/opencode-tps"]
 }
 ```
 
@@ -35,11 +33,7 @@ Adapted from [Tarquinen's oc-tps plugin](https://github.com/Tarquinen/oc-tps).
 
 ## Development
 
-```sh
-bun install
-bun run check
-bun run build
-```
+See the [repository README](https://github.com/npv12/opencode-plugins#development).
 
 ## License
 

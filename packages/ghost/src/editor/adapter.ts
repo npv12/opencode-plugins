@@ -1,22 +1,44 @@
+import type { Plugin } from "@opencode/plugin/tui";
+import type { CliRenderer, EditBufferRenderable, EditorTraits, TextareaRenderable } from "@opentui/core";
+import type { PredictionState } from "../prediction/controller";
+
+export interface PromptSnapshot {
+  sessionID: string | undefined;
+  editor: TextareaRenderable | undefined;
+  /** A suggestion may be shown and accepted. */
+  presentable: boolean;
+  /** A new suggestion may be requested. */
+  requestable: boolean;
+  prefix: string;
+}
+
 const MAX_PREFIX_LENGTH = 2000;
 
-export function focusedPrompt(renderer) {
+/** OpenCode tags its own editors with these traits, which OpenTUI does not declare. */
+type HostTraits = EditorTraits & { owner?: string; role?: string };
+
+/** OpenCode's prompt is always a textarea. */
+function isPrompt(editor: EditBufferRenderable): editor is TextareaRenderable {
+  const traits: HostTraits | undefined = editor.traits;
+  return traits?.owner === "opencode" && traits.role === "prompt";
+}
+
+export function focusedPrompt(renderer: CliRenderer): TextareaRenderable | undefined {
   const editor = renderer.currentFocusedEditor;
   if (!editor || editor.isDestroyed || !editor.focused || !editor.focusable) return;
-  if (editor.traits?.owner !== "opencode" || editor.traits?.role !== "prompt") return;
-  return editor;
+  return isPrompt(editor) ? editor : undefined;
 }
 
 // Native cursor coordinates need not match JS UTF-16 indices. Compare text
 // before the cursor against the whole buffer instead of comparing offsets.
-function caretAtEnd(editor) {
+function caretAtEnd(editor: TextareaRenderable): boolean {
   const cursor = editor.logicalCursor;
   const buffer = editor.editBuffer;
   if (!cursor || typeof buffer?.getTextRangeByCoords !== "function") return false;
   return buffer.getTextRangeByCoords(0, 0, cursor.row, cursor.col) === editor.plainText;
 }
 
-export function promptSnapshot(context) {
+export function promptSnapshot(context: Plugin.Context): PromptSnapshot {
   const route = context.ui.router.current();
   const editor = focusedPrompt(context.renderer);
   const sessionID = route.type === "session" ? route.sessionID : undefined;
@@ -40,20 +62,22 @@ export function promptSnapshot(context) {
   );
   const requestable = Boolean(
     presentable &&
+    sessionID &&
+    session &&
     !context.data.session.pending.list(sessionID)?.length &&
     !context.data.session.permission.list(sessionID)?.length &&
     !context.data.session.form.list(sessionID, session.location)?.length,
   );
-  return { sessionID, editor, eligible: presentable, presentable, requestable, prefix };
+  return { sessionID, editor, presentable, requestable, prefix };
 }
 
-export function insertPrediction(context, state) {
+export function insertPrediction(context: Plugin.Context, state: PredictionState): boolean {
   const snapshot = promptSnapshot(context);
   if (
-    !snapshot.eligible ||
+    !snapshot.presentable ||
+    !snapshot.editor ||
     state.status !== "ready" ||
     state.sessionID !== snapshot.sessionID ||
-    typeof state.suggestion !== "string" ||
     !state.suggestion ||
     snapshot.prefix !== (state.prefix ?? "")
   )
@@ -62,9 +86,9 @@ export function insertPrediction(context, state) {
   return true;
 }
 
-export function watchPrompt(renderer, changed) {
-  let editor,
-    disposed = false;
+export function watchPrompt(renderer: CliRenderer, changed: (reason?: "content" | "cursor") => void): () => void {
+  let editor: CliRenderer["currentFocusedEditor"] | undefined;
+  let disposed = false;
   const notify = () => {
     if (!disposed) changed();
   };

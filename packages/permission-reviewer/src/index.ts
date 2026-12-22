@@ -95,7 +95,7 @@ const DEFAULTS = {
 type Config = typeof DEFAULTS;
 
 // Wrongly typed or out-of-range values fall back to the defaults, so a typo cannot loosen the review.
-function configure(options: Record<string, any>): Config {
+function configure(options: Readonly<Record<string, unknown>>): Config {
   const pick = <T>(value: unknown, fallback: T): T => (typeof value === typeof fallback ? value : fallback) as T;
   const threshold = pick(options.threshold, DEFAULTS.threshold);
   return {
@@ -108,7 +108,7 @@ function configure(options: Record<string, any>): Config {
 
 // "provider/model#variant" -> model reference.
 function modelRef(value: string) {
-  const [path, variant] = value.split("#");
+  const [path = "", variant] = value.split("#");
   const slash = path.indexOf("/");
   return { providerID: path.slice(0, slash), id: path.slice(slash + 1), ...(variant ? { variant } : {}) };
 }
@@ -173,7 +173,7 @@ function decide(list: Answer[], threshold: number, facts: Facts): { verdict: "al
 export default Plugin.define({
   id: "npv12.permission-reviewer",
   async setup(ctx) {
-    const config = configure(ctx.options ?? {});
+    const config = configure(ctx.options);
     const reviewQuestions = JSON.parse(JSON.stringify(questions).replaceAll("{{LOCAL}}", LOCAL));
 
     // Subagent prompts are written by the orchestrating agent, so authorization comes from the root session.
@@ -192,7 +192,7 @@ export default Plugin.define({
       return messages
         .filter((m) => m.type === "user")
         .slice(-USER_MESSAGES)
-        .map((m) => (m as { text: string }).text.slice(0, 1500));
+        .map((m) => m.text.slice(0, 1500));
     }
 
     // The hook gets the command split into pieces, without assignments, pipes or &&. The tool call it came from
@@ -201,16 +201,14 @@ export default Plugin.define({
       if (!source) return undefined;
       const messages = await ctx.session.context({ sessionID });
       const message = messages.find((m) => m.id === source.messageID);
-      const content = (message as { content?: any[] } | undefined)?.content;
-      const input = content?.find((part) => part.type === "tool" && part.id === source.id)?.state?.input;
+      if (message?.type !== "assistant") return undefined;
+      const call = message.content.find((part) => part.type === "tool" && part.id === source.id);
+      const input = call?.type === "tool" && typeof call.state.input === "object" ? call.state.input : undefined;
       if (typeof input?.command !== "string") return undefined;
-      return {
-        command: input.command as string,
-        workdir: typeof input.workdir === "string" ? input.workdir : undefined,
-      };
+      return { command: input.command, workdir: typeof input.workdir === "string" ? input.workdir : undefined };
     }
 
-    function audit(record: Record<string, unknown>) {
+    function audit(record: Parameters<typeof ctx.storage.set>[1]) {
       return ctx.storage.set(`decisions/${Date.now()}-${randomUUID()}`, record).catch(() => {});
     }
 

@@ -88,39 +88,9 @@ The model ID may contain `/`, and `#variant` is optional. Invalid selectors fail
 | Generate session recap | Palette (`ctrl+p`), clicking the header | Generates a fresh recap                 |
 | Dismiss session recap  | Palette (`ctrl+p`)                      | Cancels any attempt and clears the text |
 
-## Local development
-
-```sh
-git clone https://github.com/npv12/opencode-recap ~/.local/share/opencode/plugins-local/opencode-recap
-cd ~/.local/share/opencode/plugins-local/opencode-recap && bun install
-```
-
-Point your V2 TUI config (`~/.config/opencode/cli.json`) at the raw source — local files outside `node_modules` are compiled by OpenCode's Solid transform and share its runtime:
-
-```jsonc
-{ "plugins": ["/Users/you/.local/share/opencode/plugins-local/opencode-recap/src/tui.tsx"] }
-```
-
-The TUI watches this file: edits hot-reload, no restart needed.
-
 ## Development
 
-```sh
-bun install
-bun run check   # typecheck + tests
-bun run build   # emit dist/
-npm publish     # prepack builds automatically
-```
-
-## Releasing
-
-Publishing is automated: pushing a GitHub release publishes the matching version to npm with provenance attestations.
-
-1. Push the plugin changes to `main`. No manual version bump is needed.
-2. One-time setup on [npmjs.com](https://www.npmjs.com): package settings → **Trusted Publisher** → GitHub Actions → owner `npv12`, repository `opencode-recap`, workflow filename `publish.yml`. Requires npm CLI ≥ 11.5.1 (the workflow runs Node 24 and upgrades npm).
-3. Create a GitHub release tagged `v<version>` (e.g. `v0.5.0`). The [`publish.yml`](.github/workflows/publish.yml) workflow checks out `main`, sets the package version from the tag, typechecks, tests, builds, and publishes via OIDC. After publication, it commits and pushes the version bump when needed. The published source follows `main`, not the tag snapshot.
-
-For local publishing instead, use `npm publish` as usual; the same provenance settings apply from a supported CI only.
+See the [repository README](https://github.com/npv12/opencode-plugins#development).
 
 Implementation notes for contributors:
 

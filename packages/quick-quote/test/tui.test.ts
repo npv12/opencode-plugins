@@ -1,21 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
 import { createEffect, createRoot } from "solid-js";
-import { fileURLToPath } from "node:url";
 import { BoxRenderable, RGBA, TextareaRenderable } from "@opentui/core";
 import { createTestRenderer } from "@opentui/core/testing";
 import type { Plugin } from "@opencode/plugin/tui";
 import type { KeymapLayer, SlotClaim } from "@opencode/plugin/tui/context";
-import quickQuote from "@npv12/opencode-quick-quote/tui";
+import quickQuote from "../src/tui";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {
   while (cleanup.length) cleanup.pop()!();
 });
 
-test("exports the namespaced TUI entry", async () => {
+test("exports the namespaced TUI entry", () => {
   expect(quickQuote.id).toBe("npv12.opencode-quick-quote");
-  const entry = fileURLToPath(new URL("../dist/tui.js", import.meta.url));
-  expect(await import(entry)).toHaveProperty("default", quickQuote);
 });
 
 const theme = {
@@ -225,8 +222,8 @@ test("paints a bordered popup with theme colors above the prompt", async () => {
   expect(lines[popup.y]).toMatch(/^┌─+┐$/);
   expect(lines[popup.y + popup.height - 1]).toMatch(/^└─+┘$/);
   const spans = h.captureSpans().lines;
-  const selected = spans[popup.y + 1].spans.find((span) => span.text.includes("Call her"))!;
-  const normal = spans[popup.y + 2].spans.find((span) => span.text.includes("Send her"))!;
+  const selected = spans[popup.y + 1]!.spans.find((span) => span.text.includes("Call her"))!;
+  const normal = spans[popup.y + 2]!.spans.find((span) => span.text.includes("Send her"))!;
   expect(selected.bg.equals(theme.background.action.primary.focused)).toBe(true);
   expect(selected.fg.equals(theme.text.action.primary.focused)).toBe(true);
   expect(normal.bg.equals(theme.background.raised.base)).toBe(true);

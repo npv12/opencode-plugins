@@ -171,8 +171,8 @@ To disable it without removing its package entry, append
 
 ## Architecture
 
-- `tui.ts` - discovery entry and OpenCode-owned renderer/reactivity imports.
-- `src/tui.ts` - the plugin implementation and lifecycle wiring.
+- `src/tui.ts` - the entry point and OpenCode-owned renderer/reactivity imports.
+- `src/setup.ts` - the plugin implementation and lifecycle wiring.
 - `src/prediction/` - the prediction core: controller, prompt and context
   building, word chunking.
 - `src/editor/` - the editor adapter and the inline ghost renderer.
@@ -181,18 +181,9 @@ To disable it without removing its package entry, append
 
 ## Development
 
-Requires Node.js `26.4.0+` and Bun `1.3.14`.
+See the [repository README](https://github.com/npv12/opencode-plugins#development).
 
-```sh
-bun install --frozen-lockfile --ignore-scripts
-bun run check
-```
-
-`check` runs the Node and TUI renderer tests and the TypeScript check. The tests
-use a stub model and the real native textarea and need no API keys. GitHub
-Actions checks both renderer generations on Ubuntu, macOS and Windows. A
-workflow's presence does not replace its actual result or a native OpenCode TUI
-smoke test.
+The tests use a stub model and the real native textarea, and need no API keys.
 
 ## License
 

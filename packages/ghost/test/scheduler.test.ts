@@ -1,40 +1,45 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PredictionScheduler } from "../src/opencode/scheduler";
+import { PredictionScheduler, type SchedulerOptions, type SchedulerSnapshot } from "../src/opencode/scheduler";
 
-function fixture(options = {}) {
+const model = (id: string) => ({ providerID: "test", id });
+
+function fixture(options: Partial<SchedulerOptions["options"]> = {}) {
   let now = 0,
     id = 0,
     unavailable = 0;
-  let current = {
+  let current: SchedulerSnapshot = {
     sessionID: "s1",
     revision: "r1",
-    model: { id: "fast" },
+    model: model("fast"),
     prefix: "Check",
+    presentable: true,
     requestable: true,
     context: "[]",
     running: false,
   };
-  const timers = new Map(),
-    requests = [],
-    failures = [];
+  const timers = new Map<number, { at: number; callback: () => void }>();
+  const requests: { snapshot: SchedulerSnapshot; manual: boolean | undefined }[] = [];
+  const failures: unknown[] = [];
   const controller = {
     needsRequest: true,
     update() {},
-    async request(snapshot, source, requestOptions) {
-      requests.push({ snapshot, source, ...requestOptions });
+    async request(snapshot: SchedulerSnapshot, { manual }: { manual?: boolean } = {}) {
+      requests.push({ snapshot, manual });
       controller.needsRequest = false;
       return true;
     },
   };
-  const scheduler = new PredictionScheduler({
-    options: { automatic: true, debounceMs: 500, cooldownMs: 1500, ...options },
-    controller,
-    snapshot: () => current,
-    run: (callback) => callback(),
-    onFailure: (error) => failures.push(error),
-    onUnavailable: () => unavailable++,
-    timer: {
+  const scheduler = new PredictionScheduler<number>(
+    {
+      options: { automatic: true, debounceMs: 500, cooldownMs: 1500, ...options },
+      controller,
+      snapshot: () => current,
+      run: (callback) => callback(),
+      onFailure: (error) => failures.push(error),
+      onUnavailable: () => unavailable++,
+    },
+    {
       now: () => now,
       setTimeout(callback, delay) {
         const key = ++id;
@@ -42,11 +47,11 @@ function fixture(options = {}) {
         return key;
       },
       clearTimeout(key) {
-        timers.delete(key);
+        if (key !== undefined) timers.delete(key);
       },
     },
-  });
-  const tick = (amount) => {
+  );
+  const tick = (amount: number) => {
     const end = now + amount;
     for (;;) {
       const next = [...timers].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
@@ -64,7 +69,7 @@ function fixture(options = {}) {
     timers,
     failures,
     tick,
-    update(changes) {
+    update(changes: Partial<SchedulerSnapshot>) {
       current = { ...current, ...changes };
     },
     schedule() {
@@ -83,7 +88,7 @@ test("automatic scheduling debounces changed drafts but not repeated notificatio
   assert.equal(f.requests.length, 0);
   f.tick(1);
   assert.equal(f.requests.length, 1);
-  assert.equal(f.requests[0].manual, false);
+  assert.equal(f.requests[0]?.manual, false);
   f.controller.needsRequest = true;
   f.update({ prefix: "Check new" });
   f.schedule();
@@ -93,11 +98,11 @@ test("automatic scheduling debounces changed drafts but not repeated notificatio
   f.tick(1199);
   assert.equal(f.requests.length, 1);
   f.tick(1);
-  assert.equal(f.requests[1].snapshot.prefix, "Check newer");
+  assert.equal(f.requests[1]?.snapshot.prefix, "Check newer");
 });
 
 test("expired timers recheck identity and controller eligibility", () => {
-  for (const change of [{ sessionID: "s2" }, { prefix: "Other" }, { revision: "r2" }, { model: { id: "other" } }]) {
+  for (const change of [{ sessionID: "s2" }, { prefix: "Other" }, { revision: "r2" }, { model: model("other") }]) {
     const f = fixture();
     f.schedule();
     f.update(change);
@@ -143,7 +148,7 @@ test("manual mode is explicit, deferred for focus and deduplicates palette invoc
   assert.equal(f.requests.length, 0);
   f.tick(1);
   assert.equal(f.requests.length, 1);
-  assert.equal(f.requests[0].manual, true);
+  assert.equal(f.requests[0]?.manual, true);
 });
 
 test("manual request validates current session and prompt availability", () => {

@@ -1,9 +1,11 @@
-import { promptSnapshot } from "../editor/adapter";
+import type { Plugin } from "@opencode/plugin/tui";
+import type { PredictionSnapshot } from "../prediction/controller";
+import { promptSnapshot, type PromptSnapshot } from "../editor/adapter";
 import { buildContext } from "../prediction/context";
 import { predictionModel } from "./options";
 
 /** Events that dismiss a shown or in-flight prediction for the active session. */
-export const INVALIDATING_EVENTS = new Set([
+export const INVALIDATING_EVENTS: ReadonlySet<string> = new Set([
   "session.inbox.enqueued",
   "session.execution.started",
   "session.execution.failed",
@@ -17,9 +19,11 @@ export const INVALIDATING_EVENTS = new Set([
   "session.deleted",
 ]);
 
+export type CompletionSnapshot = PromptSnapshot & PredictionSnapshot & { running: boolean };
+
 // The host adapter is the only layer that assembles OpenCode/editor data into
 // the plain snapshot consumed by prediction and scheduling.
-export function completionSnapshot(context, foreground) {
+export function completionSnapshot(context: Plugin.Context, foreground: boolean): CompletionSnapshot {
   const field = promptSnapshot(context);
   const id = field.sessionID;
   const running = Boolean(id && context.data.session.status(id) === "running");

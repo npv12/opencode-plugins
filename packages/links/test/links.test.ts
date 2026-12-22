@@ -305,14 +305,23 @@ test("reads remotes from the session checkout and refreshes when switching sessi
       }),
     { width: 60, height: 20 },
   );
+  // The remotes come from a real git process, so wait on time rather than on a number of render passes.
+  const waitForFrame = async (predicate: (frame: string) => boolean) => {
+    const deadline = Date.now() + 5_000;
+    for (;;) {
+      await setup.renderOnce();
+      const frame = setup.captureCharFrame();
+      if (predicate(frame)) return;
+      if (Date.now() > deadline) throw new Error(`Timed out waiting for:\n${frame}`);
+      await Bun.sleep(10);
+    }
+  };
   try {
-    await setup.waitForFrame((frame) => frame.includes("#123") && !frame.includes("acme/app"));
+    await waitForFrame((frame) => frame.includes("#123") && !frame.includes("acme/app"));
     setSessionID("upstream");
-    await setup.waitForFrame((frame) => frame.includes("upstream #123"));
+    await waitForFrame((frame) => frame.includes("upstream #123"));
     setSessionID("origin");
-    await setup.waitForFrame(
-      (frame) => frame.includes("#123") && !frame.includes("upstream") && !frame.includes("acme/app"),
-    );
+    await waitForFrame((frame) => frame.includes("#123") && !frame.includes("upstream") && !frame.includes("acme/app"));
   } finally {
     dispose();
     setup.renderer.destroy();

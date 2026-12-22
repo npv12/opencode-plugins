@@ -66,36 +66,14 @@ OpenCode Desktop only loads plugins from the global `opencode.json`. To use the
 plugin in the TUI alone, list it in `~/.config/opencode/cli.json` instead. Use
 one file or the other, not both.
 
-## Try locally
+## Development
 
-```sh
-bun install
-bun run build
-```
-
-Add the absolute package directory to `plugins` in `~/.config/opencode/cli.json`:
-
-```json
-{
-  "plugins": ["/Users/you/.local/share/opencode/plugins-local/opencode-quick-quote"]
-}
-```
+See the [repository README](https://github.com/npv12/opencode-plugins#development).
 
 The inline list uses OpenTUI renderables and the focused prompt's edit-buffer
 events. It is plugin-owned; OpenCode's native mention dropdown is internal.
 The current plugin API exposes no prompt-editor handle, so the plugin locates
 the editor through the `prompt.footer` slot's renderable ancestors.
-
-## Development
-
-```sh
-bun run typecheck
-bun run build
-bun run test
-```
-
-Package tests use `bun:test`. The test scripts enable Solid's `browser`
-condition so UI lifecycle hooks run as they do in the CLI.
 
 ## Credits
 

@@ -5,8 +5,12 @@ import { predictionModel } from "../src/opencode/options";
 
 // Compare against the real OpenCode SDK without adding a runtime dependency.
 // An explicit selector must not inspect or change the current session model.
-function resolve(selector) {
-  return predictionModel({ options: { model: selector }, ui: {} });
+function resolve(selector: unknown) {
+  const model = {
+    current: () => assert.fail("must not read the session model"),
+    variant: { list: () => assert.fail("must not read the session variants") },
+  };
+  return predictionModel({ options: { model: selector }, ui: { model } });
 }
 
 test("string selectors match the OpenCode SDK model-reference parser", () => {

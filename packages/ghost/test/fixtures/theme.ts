@@ -1,7 +1,7 @@
 import { RGBA } from "@opentui/core";
 
 // Only the tokens consumed by the prompt adapter are needed for these tests.
-export function testTheme(mode = "dark") {
+export function testTheme(mode: "light" | "dark" = "dark") {
   const dark = mode === "dark";
   return {
     text: {

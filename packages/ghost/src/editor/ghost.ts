@@ -168,7 +168,7 @@ export function createInlineGhost(
       }
     }
 
-    protected renderSelf(buffer: OptimizedBuffer) {
+    protected override renderSelf(buffer: OptimizedBuffer) {
       this.painted = false;
       this.guarded(() => {
         const editor = this.editor;
@@ -231,7 +231,7 @@ export function createInlineGhost(
       }
     }
 
-    destroy() {
+    override destroy() {
       if (this.isDestroyed) return;
       this.ownerRenderer.unregisterLifecyclePass(this);
       const editor = this.editor;

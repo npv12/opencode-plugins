@@ -47,17 +47,20 @@ function formatTtft(value: number) {
 }
 
 function activeDuration(samples: StreamSample[], tailAt?: number) {
-  if (samples.length === 0) return 0;
+  const last = samples.at(-1);
+  if (!last) return 0;
   if (samples.length === 1) {
-    const tailDuration = tailAt ? Math.max(0, tailAt - samples[0].at) : SINGLE_SAMPLE_MS;
+    const tailDuration = tailAt ? Math.max(0, tailAt - last.at) : SINGLE_SAMPLE_MS;
     return Math.min(Math.max(tailDuration, 250), SINGLE_SAMPLE_MS);
   }
 
   let duration = 0;
-  for (let i = 1; i < samples.length; i++) {
-    duration += Math.max(0, samples[i].at - samples[i - 1].at);
+  let previous: StreamSample | undefined;
+  for (const sample of samples) {
+    if (previous) duration += Math.max(0, sample.at - previous.at);
+    previous = sample;
   }
-  if (tailAt) duration += Math.max(0, tailAt - samples[samples.length - 1].at);
+  if (tailAt) duration += Math.max(0, tailAt - last.at);
   return Math.max(duration, SINGLE_SAMPLE_MS);
 }
 

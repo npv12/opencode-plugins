@@ -18,9 +18,9 @@ test("chunks heading bodies without losing the document introduction", () => {
 
 test("indexes heading-free content and drops old title-only chunks", () => {
   const filePath = "/memory/project/example.md";
-  expect(chunkMarkdown("Plain note", filePath)[0].text).toBe("Plain note");
-  expect(chunkMarkdown("## Project\nPostgres constraints", filePath)[0].hash).not.toBe(
-    chunkMarkdown("## Project\nOther constraints", filePath)[0].hash,
+  expect(chunkMarkdown("Plain note", filePath)[0]!.text).toBe("Plain note");
+  expect(chunkMarkdown("## Project\nPostgres constraints", filePath)[0]!.hash).not.toBe(
+    chunkMarkdown("## Project\nOther constraints", filePath)[0]!.hash,
   );
 });
 
@@ -30,7 +30,7 @@ test("bounds long sections without mixing timestamped entries", () => {
   const content = `# Daily log\n\n<!-- 2026-09-21 10:00:00 -->\n## Investigation\n${first}\n\n${second}\n\n<!-- 2026-09-21 11:00:00 -->\n## Follow-up\nDecided to ship`;
   const chunks = chunkMarkdown(content, "/memory/daily/2026-09-21.md");
 
-  expect(chunks[0].timestamp).toBeUndefined();
+  expect(chunks[0]!.timestamp).toBeUndefined();
   expect(chunks.filter((chunk) => chunk.timestamp === "2026-09-21 10:00:00").length).toBeGreaterThan(1);
   expect(chunks.every((chunk) => chunk.text.length <= 1200)).toBe(true);
   expect(chunks.every((chunk) => !chunk.text.includes("First fact") || !chunk.text.includes("Decided to ship"))).toBe(
@@ -70,7 +70,7 @@ test("identical notes on different dates retain separate identities", () => {
   );
 
   expect(chunks.map((chunk) => chunk.timestamp)).toEqual(["2026-09-21 10:00:00", "2026-09-22 10:00:00"]);
-  expect(chunks[0].hash).not.toBe(chunks[1].hash);
+  expect(chunks[0]!.hash).not.toBe(chunks[1]!.hash);
 });
 
 test("timestamp deletion keeps unmarked material and other entries intact", () => {

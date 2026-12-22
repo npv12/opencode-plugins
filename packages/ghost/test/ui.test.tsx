@@ -1,14 +1,20 @@
 /** @jsxImportSource @opentui/solid */
 import { test, expect, mock } from "bun:test";
 import { testRender, useRenderer } from "@opentui/solid";
+import type { SlotClaim, ToastOptions } from "@opencode/plugin/tui/context";
+import type { Plugin } from "@opencode/plugin/tui";
+import type { TextareaRenderable } from "@opentui/core";
 import { createSignal } from "solid-js";
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
 import { registerManagedTextareaLayer } from "@opentui/keymap/addons/opentui";
 import { testTheme } from "./fixtures/theme";
 
-let mountedContext;
-mock.module("@opencode/plugin/tui", () => ({ Plugin: { define: (value) => value }, usePlugin: () => mountedContext }));
-const { default: plugin } = await import("../tui");
+let mountedContext: Plugin.Context | undefined;
+mock.module("@opencode/plugin/tui", () => ({
+  Plugin: { define: (value: unknown) => value },
+  usePlugin: () => mountedContext,
+}));
+const { default: plugin } = await import("../src/tui");
 const pause = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
 const wordModifiers = process.platform === "darwin" ? { meta: true } : { ctrl: true };
 
@@ -80,117 +86,137 @@ test("platform word shortcut keeps native word navigation when no ghost is avail
   }
 });
 
-async function fixture(mode = "dark", options = {}) {
-  const slots = [],
-    layers = [],
-    requests = [],
-    stops = [],
-    toasts = [];
-  let context, editor, stop, events, keymap, stopManaged, setSession, setMessages, setRunning;
+interface Request {
+  input: { model: unknown; prompt: string };
+  options: { signal: AbortSignal };
+  resolve(value: { text: string }): void;
+  reject(error: Error): void;
+}
+
+type HostEvent = { details: { type: string; id: string; data: { sessionID: string } } };
+type Layer = ReturnType<Parameters<Plugin.Context["keymap"]["layer"]>[0]>;
+
+function present<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("The fixture did not mount");
+  return value;
+}
+
+async function fixture(mode: "light" | "dark" = "dark", options: Record<string, unknown> = {}) {
+  const slots: SlotClaim[] = [];
+  const layers: (() => Layer)[] = [];
+  const requests: Request[] = [];
+  const stops: (() => void)[] = [];
+  const toasts: { title?: string; message?: string; variant?: string }[] = [];
+  const [sessionID, setSession] = createSignal("s1");
+  const [messages, setMessages] = createSignal<unknown[]>([]);
+  const [running, setRunning] = createSignal(false);
+  let mounted: TextareaRenderable | undefined;
+  let mountedKeymap: ReturnType<typeof createDefaultOpenTuiKeymap> | undefined;
+  let host: ReturnType<typeof createHost> | undefined;
+  let stop: (() => void) | undefined;
+  let stopManaged: (() => void) | undefined;
+  let events: ((event: HostEvent) => void) | undefined;
   let hostText = "",
     submitted = 0;
+  const createHost = (
+    renderer: ReturnType<typeof useRenderer>,
+    keymap: ReturnType<typeof createDefaultOpenTuiKeymap>,
+    theme: ReturnType<typeof testTheme>,
+  ) => ({
+    app: { version: "2.0.27" },
+    options: { typingDebounceMs: 100, cooldownMs: 0, ...options },
+    renderer,
+    theme,
+    client: {
+      generate: {
+        text: (input: Request["input"], options: Request["options"]) => {
+          const { promise, resolve, reject } = Promise.withResolvers<{ text: string }>();
+          requests.push({ input, options, resolve, reject });
+          return promise;
+        },
+      },
+      session: {
+        generate: () => {
+          throw new Error("Full session generation forbidden");
+        },
+        prompt: () => {
+          throw new Error("Must never submit");
+        },
+        switchModel: () => {
+          throw new Error("Do not change session model");
+        },
+      },
+    },
+    data: {
+      listen: (handler: NonNullable<typeof events>) => {
+        events = handler;
+        return () => {
+          events = undefined;
+        };
+      },
+      session: {
+        get: (id: string) => ({ id, location: { directory: "/project" } }),
+        status: () => (running() ? "running" : "idle"),
+        message: { list: () => messages() },
+        pending: { list: () => [] },
+        permission: { list: () => [] },
+        form: { list: () => [] },
+      },
+    },
+    keymap: {
+      layer: (factory: () => Layer) => {
+        layers.push(factory);
+        const layer = factory();
+        stops.push(
+          keymap.registerLayer({
+            target: layer.target?.() ?? undefined,
+            priority: layer.priority,
+            commands: (layer.commands ?? []).map((command) => ({
+              name: present(command.id),
+              enabled: command.enabled,
+              run: (invocation) => command.run(undefined, invocation.event),
+            })),
+            bindings: (layer.commands ?? []).flatMap((command) =>
+              typeof command.bind === "string"
+                ? command.bind
+                    .split(",")
+                    .filter((key) => ["tab", "escape", "ctrl+right", "alt+right", "alt+f"].includes(key))
+                    .map((key) => ({ key, cmd: command.id }))
+                : [],
+            ),
+          }),
+        );
+      },
+    },
+    ui: {
+      model: {
+        current: () => ({ providerID: "openai", modelID: "fast", variant: "high" }),
+        variant: { list: () => ["low", "high"] },
+      },
+      router: { current: () => ({ type: "session", sessionID: sessionID() }) },
+      slot: (spec: SlotClaim) => {
+        slots.push(spec);
+        return () => {};
+      },
+      toast: { show: (value: ToastOptions) => toasts.push(value) },
+      dialog: {
+        alert: async (value: { title: string; message: string }) => {
+          toasts.push(value);
+        },
+      },
+    },
+  });
   const ui = await testRender(
     () => {
-      const [sessionID, updateSession] = createSignal("s1");
-      setSession = updateSession;
-      const [messages, updateMessages] = createSignal([]);
-      setMessages = updateMessages;
-      const [running, updateRunning] = createSignal(false);
-      setRunning = updateRunning;
       const renderer = useRenderer();
-      keymap = createDefaultOpenTuiKeymap(renderer);
+      const keymap = createDefaultOpenTuiKeymap(renderer);
+      mountedKeymap = keymap;
       stopManaged = registerManagedTextareaLayer(keymap, renderer, { enabled: () => true });
       const theme = testTheme(mode);
-      context = {
-        app: { version: "2.0.27" },
-        options: { typingDebounceMs: 100, cooldownMs: 0, ...options },
-        renderer,
-        theme,
-        client: {
-          generate: {
-            text: (input, requestOptions) => {
-              let resolve, reject;
-              const promise = new Promise((done, fail) => {
-                resolve = done;
-                reject = fail;
-              });
-              requests.push({ input, options: requestOptions, resolve, reject });
-              return promise;
-            },
-          },
-          session: {
-            generate: () => {
-              throw new Error("Full session generation forbidden");
-            },
-            prompt: () => {
-              throw new Error("Must never submit");
-            },
-            switchModel: () => {
-              throw new Error("Do not change session model");
-            },
-          },
-        },
-        data: {
-          listen: (handler) => {
-            events = handler;
-            return () => {
-              events = undefined;
-            };
-          },
-          session: {
-            get: (id) => ({ id, location: { directory: "/project" } }),
-            status: () => (running() ? "running" : "idle"),
-            message: { list: () => messages() },
-            pending: { list: () => [] },
-            permission: { list: () => [] },
-            form: { list: () => [] },
-          },
-        },
-        keymap: {
-          layer: (factory) => {
-            layers.push(factory);
-            const layer = factory();
-            stops.push(
-              keymap.registerLayer({
-                target: layer.target?.(),
-                priority: layer.priority,
-                commands: layer.commands.map((command) => ({
-                  name: command.id,
-                  enabled: command.enabled,
-                  run: (invocation) => command.run(undefined, invocation.event),
-                })),
-                bindings: layer.commands.flatMap((command) =>
-                  typeof command.bind === "string"
-                    ? command.bind
-                        .split(",")
-                        .filter((key) => ["tab", "escape", "ctrl+right", "alt+right", "alt+f"].includes(key))
-                        .map((key) => ({ key, cmd: command.id }))
-                    : [],
-                ),
-              }),
-            );
-          },
-        },
-        ui: {
-          model: {
-            current: () => ({ providerID: "openai", modelID: "fast", variant: "high" }),
-            variant: { list: () => ["low", "high"] },
-          },
-          router: { current: () => ({ type: "session", sessionID: sessionID() }) },
-          slot: (spec) => {
-            slots.push(spec);
-            return () => {};
-          },
-          toast: { show: (value) => toasts.push(value) },
-          dialog: {
-            alert: async (value) => {
-              toasts.push(value);
-            },
-          },
-        },
-      };
+      host = createHost(renderer, keymap, theme);
+      const context = host as unknown as Plugin.Context;
       mountedContext = context;
-      stop = plugin.setup(context);
+      stop = plugin.setup(context) as () => void;
       return (
         <box width="100%" height="100%" backgroundColor={theme.background.base}>
           <box paddingLeft={2} paddingTop={1} width="100%" backgroundColor={theme.background.raised.base}>
@@ -203,13 +229,13 @@ async function fixture(mode = "dark", options = {}) {
               textColor={theme.text.base}
               focusedTextColor={theme.text.base}
               placeholder="Введите запрос"
-              ref={(node) => {
-                editor = node;
-                node.traits = { owner: "opencode", role: "prompt", capture: ["tab"] } as any;
+              ref={(node: TextareaRenderable) => {
+                mounted = node;
+                node.traits = Object.assign({ capture: ["tab" as const] }, { owner: "opencode", role: "prompt" });
                 node.focus();
               }}
               onContentChange={() => {
-                hostText = editor.plainText;
+                hostText = mounted?.plainText ?? "";
               }}
               onSubmit={() => {
                 submitted++;
@@ -217,52 +243,54 @@ async function fixture(mode = "dark", options = {}) {
             />
             <text>MODEL · STATUS</text>
           </box>
-          {slots.find((slot) => slot.append === "app").render({})}
+          {slots.find((slot) => slot.append === "app")?.render({} as never)}
         </box>
       );
     },
     { width: 60, height: 12 },
   );
   await ui.renderOnce();
-  const finish = async (text, index = requests.length - 1) => {
-    requests[index].resolve({ text });
+  const editor = present(mounted);
+  const finish = async (text: string, index = requests.length - 1) => {
+    requests[index]?.resolve({ text });
     await ui.renderOnce();
     await ui.renderOnce();
     await ui.renderOnce();
   };
   return {
     ui,
-    context,
+    context: present(host),
     editor,
     requests,
     toasts,
-    keymap,
+    keymap: present(mountedKeymap),
     finish,
-    event: (type, sessionID = "s1") => events?.({ details: { type, id: `event-${type}`, data: { sessionID } } }),
-    command: (suffix) =>
-      layers.flatMap((factory) => factory().commands ?? []).find((command) => command.id.endsWith(suffix)),
+    event: (type: string, sessionID = "s1") =>
+      events?.({ details: { type, id: `event-${type}`, data: { sessionID } } }),
+    command: (suffix: string) =>
+      present(layers.flatMap((factory) => factory().commands ?? []).find((command) => command.id?.endsWith(suffix))),
     setSession,
     setMessages,
     setRunning,
     hostText: () => hostText,
     submitted: () => submitted,
     stop: () => {
-      stop();
+      stop?.();
       stops.reverse().forEach((dispose) => dispose());
-      stopManaged();
+      stopManaged?.();
       ui.renderer.destroy();
     },
   };
 }
 
-test.each(["light", "dark"])("inline suffix is virtual until real Tab accepts it in %s mode", async (mode) => {
+test.each(["light", "dark"] as const)("inline suffix is virtual until real Tab accepts it in %s mode", async (mode) => {
   const f = await fixture(mode);
   try {
     await f.ui.mockInput.typeText("Проверь");
     await f.ui.renderOnce();
     await pause();
     expect(f.requests).toHaveLength(1);
-    expect(f.requests[0].input.model).toEqual({ providerID: "openai", id: "fast", variant: "low" });
+    expect(f.requests[0]!.input.model).toEqual({ providerID: "openai", id: "fast", variant: "low" });
     expect(f.context.ui.model.current().variant).toBe("high");
     await f.finish('{"suggestion":" тесты"}');
     expect(f.ui.captureCharFrame()).toContain("Проверь тесты");
@@ -292,7 +320,7 @@ test.each([
     await f.ui.renderOnce();
     await pause();
     expect(f.requests).toHaveLength(1);
-    expect(f.requests[0].input.model).toEqual({ providerID: "other", id: "vendor/small", variant: "low" });
+    expect(f.requests[0]!.input.model).toEqual({ providerID: "other", id: "vendor/small", variant: "low" });
     expect(f.context.ui.model.current()).toEqual({ providerID: "openai", modelID: "fast", variant: "high" });
   } finally {
     f.stop();
@@ -341,7 +369,7 @@ test("typing while a request runs does not abort it and compatible reply is proj
     await pause();
     f.editor.insertText(" из");
     await f.ui.renderOnce();
-    expect(f.requests[0].options.signal.aborted).toBe(false);
+    expect(f.requests[0]!.options.signal.aborted).toBe(false);
     await f.finish('{"suggestion":" изменения"}');
     expect(f.ui.captureCharFrame()).toContain("Проверь изменения");
     expect(f.editor.plainText).toBe("Проверь из");
@@ -363,8 +391,8 @@ test("stateless completion works while the main agent is running and excludes it
     await f.ui.renderOnce();
     await pause();
     expect(f.requests).toHaveLength(1);
-    expect(f.requests[0].input.prompt).toContain("Fix the bug");
-    expect(f.requests[0].input.prompt).not.toContain("PARTIAL_PRIVATE_OUTPUT");
+    expect(f.requests[0]!.input.prompt).toContain("Fix the bug");
+    expect(f.requests[0]!.input.prompt).not.toContain("PARTIAL_PRIVATE_OUTPUT");
     await f.finish('{"suggestion":" тесты"}');
     f.ui.mockInput.pressTab();
     await f.ui.renderOnce();
@@ -393,9 +421,9 @@ test("context is bounded even when session messages contain huge tool output", a
     await f.ui.renderOnce();
     await pause();
     expect(f.requests).toHaveLength(1);
-    expect(f.requests[0].input.prompt.length).toBeLessThanOrEqual(13000);
-    expect(f.requests[0].input.prompt).not.toContain("TOOL_SECRET");
-    expect(f.requests[0].input.prompt).not.toContain("REASONING_SECRET");
+    expect(f.requests[0]!.input.prompt.length).toBeLessThanOrEqual(13000);
+    expect(f.requests[0]!.input.prompt).not.toContain("TOOL_SECRET");
+    expect(f.requests[0]!.input.prompt).not.toContain("REASONING_SECRET");
   } finally {
     f.stop();
   }
@@ -456,7 +484,7 @@ test("session switch aborts old work and a late response never appears in the ne
     await pause();
     f.setSession("s2");
     await f.ui.renderOnce();
-    expect(f.requests[0].options.signal.aborted).toBe(true);
+    expect(f.requests[0]!.options.signal.aborted).toBe(true);
     await f.finish('{"suggestion":" OLD_SESSION"}', 0);
     expect(f.ui.captureCharFrame()).not.toContain("OLD_SESSION");
     expect(f.editor.plainText).toBe("Проверь");
@@ -506,10 +534,10 @@ test("command palette titles and the status dialog stay entirely in English", as
       "Suggest or complete the prompt",
       "Completion status",
     ]);
-    expect(titles.some((title) => /[А-Яа-яЁё]/.test(title))).toBe(false);
+    expect(titles.some((title) => /[А-Яа-яЁё]/.test(title ?? ""))).toBe(false);
     await f.command(".status").run();
-    expect(f.toasts.at(-1).title).toBe("Completion status");
-    expect(/[А-Яа-яЁё]/.test(f.toasts.at(-1).message)).toBe(false);
+    expect(f.toasts.at(-1)!.title).toBe("Completion status");
+    expect(/[А-Яа-яЁё]/.test(f.toasts.at(-1)!.message ?? "")).toBe(false);
   } finally {
     f.stop();
   }
@@ -522,11 +550,11 @@ test("status surfaces a sanitized English error and never the provider detail", 
     await f.ui.renderOnce();
     await pause();
     expect(f.requests).toHaveLength(1);
-    f.requests[0].reject(new Error("provider private detail"));
+    f.requests[0]!.reject(new Error("provider private detail"));
     await f.ui.renderOnce();
     await pause();
     await f.command(".status").run();
-    const { title, message } = f.toasts.at(-1);
+    const { title, message = "" } = f.toasts.at(-1)!;
     expect(title).toBe("Completion status");
     expect(message).toContain("State: error");
     expect(message).toContain("Reason: request-failed");

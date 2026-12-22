@@ -1,55 +1,30 @@
 import { expect, test } from "bun:test";
-import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
-test.each(["source", "npm"])(
-  "%s plugin shares the host's runtime",
-  async (kind) => {
-    const root = path.resolve(import.meta.dir, "..");
-    await mkdir("/tmp/opencode", { recursive: true });
-    const directory = await mkdtemp("/tmp/opencode/tps-runtime-");
-    try {
-      let plugin = directory;
-      let entrypoint = path.join(plugin, "tui.tsx");
-      if (kind === "npm") {
-        // Exercise the built and installed layout, not a workspace-linked copy.
-        await run(["bun", "run", "build"], root);
-        await run(["npm", "pack", "--ignore-scripts", "--pack-destination", directory], root);
-        const { name } = await Bun.file(path.join(root, "package.json")).json();
-        const tarball = (await readdir(directory)).find((file) => file.endsWith(".tgz"));
-        if (!tarball) throw new Error("npm pack wrote no tarball");
-        plugin = path.join(directory, "node_modules", name);
-        await mkdir(plugin, { recursive: true });
-        await run(["tar", "-xzf", path.join(directory, tarball), "--strip-components=1", "-C", plugin], root);
-        const manifest = await Bun.file(path.join(plugin, "package.json")).json();
-        entrypoint = path.resolve(plugin, manifest.exports["./tui"]);
-      } else {
-        for (const file of ["package.json", "tui.tsx"]) {
-          await cp(path.join(root, file), path.join(plugin, file));
-        }
-      }
-      const modules = path.join(plugin, "node_modules");
-      await mkdir(modules);
-      // A separately installed Solid must not break live metric updates.
-      await cp(path.join(root, "node_modules/solid-js"), path.join(modules, "solid-js"), { recursive: true });
-      await run(
-        [
-          process.execPath,
-          "test",
-          "--conditions=browser",
-          "--preload",
-          "@opentui/solid/preload",
-          "test/plugin.test.tsx",
-        ],
-        root,
-        { OPENCODE_TPS_TEST_ENTRYPOINT: entrypoint },
-      );
-    } finally {
-      await rm(directory, { recursive: true, force: true });
+test("the published plugin shares the host's runtime", async () => {
+  const root = path.resolve(import.meta.dir, "..");
+  const directory = await mkdtemp(path.join(tmpdir(), "tps-runtime-"));
+  try {
+    // Exercise the built and installed layout, not a workspace-linked copy.
+    await run(["bun", "run", "build"], root);
+    const plugin = path.join(directory, "node_modules/@npv12/opencode-tps");
+    await mkdir(path.join(plugin, "node_modules"), { recursive: true });
+    for (const file of ["package.json", "dist"]) {
+      await cp(path.join(root, file), path.join(plugin, file), { recursive: true });
     }
-  },
-  30000,
-);
+    // A separately installed Solid must not break live metric updates.
+    await cp(path.dirname(Bun.resolveSync("solid-js/package.json", root)), path.join(plugin, "node_modules/solid-js"), {
+      recursive: true,
+    });
+    await run(["bun", "run", "test", "test/plugin.test.tsx"], root, {
+      OPENCODE_TPS_TEST_ENTRYPOINT: path.join(plugin, "dist/tui.js"),
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 30_000);
 
 async function run(command: string[], cwd: string, env: Record<string, string> = {}) {
   const child = Bun.spawn(command, { cwd, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });

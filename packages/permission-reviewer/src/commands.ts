@@ -171,7 +171,7 @@ function expand(raw: string, variables: Variables, cwd: string | undefined): str
         out += `${tmpdir()}/mktemp-new`;
         i += made[0].length - 1;
       } else if (named) {
-        const value = lookup(named[1] ?? named[2], variables, cwd);
+        const value = lookup(named[1] ?? named[2] ?? "", variables, cwd);
         if (value === undefined) return undefined;
         out += value;
         i += named[0].length - 1;
@@ -185,16 +185,17 @@ function expand(raw: string, variables: Variables, cwd: string | undefined): str
 function substitutions(raw: string): string[] {
   const found: string[] = [];
   for (let i = 0; i < raw.length; i++) {
-    if (raw[i] === "\\") i++;
-    else if (raw[i] === "'" && !raw.slice(0, i).includes('"')) {
+    const ch = raw.charAt(i);
+    if (ch === "\\") i++;
+    else if (ch === "'" && !raw.slice(0, i).includes('"')) {
       const end = raw.indexOf("'", i + 1);
       if (end < 0) break;
       i = end;
-    } else if (/[$<>]/.test(raw[i]) && raw[i + 1] === "(") {
+    } else if (/[$<>]/.test(ch) && raw[i + 1] === "(") {
       const end = closeParen(raw, i + 1);
       found.push(raw.slice(i + 2, end - 1));
       i = end - 1;
-    } else if (raw[i] === "`") {
+    } else if (ch === "`") {
       const end = raw.indexOf("`", i + 1);
       if (end < 0) break;
       found.push(raw.slice(i + 1, end));
@@ -219,25 +220,29 @@ export function parse(text: string, directory: string | undefined): Parsed {
     const finish = () => {
       let raw = words;
       words = [];
-      while (raw.length && KEYWORDS.has(raw[0])) raw = raw.slice(1);
-      if (!raw.length) return;
+      while (raw[0] !== undefined && KEYWORDS.has(raw[0])) raw = raw.slice(1);
+      const [first, second] = raw;
+      if (first === undefined) return;
       if (depth < 4)
         for (const word of raw) for (const inner of substitutions(word)) run(inner, cwd, new Map(scope), depth + 1);
-      if (raw[0] === "for" || raw[0] === "select") return void scope.set(raw[1], undefined);
-      const declared = DECLARE.has(raw[0]) ? raw.slice(1).filter((word) => !word.startsWith("-")) : raw;
+      if (first === "for" || first === "select") {
+        if (second !== undefined) scope.set(second, undefined);
+        return;
+      }
+      const declared = DECLARE.has(first) ? raw.slice(1).filter((word) => !word.startsWith("-")) : raw;
       if (declared.every((word) => ASSIGNMENT.test(word) || (declared !== raw && /^\w+$/.test(word)))) {
         for (const word of declared) {
-          const match = ASSIGNMENT.exec(word);
-          if (match) assign(scope, match[1], match[2].startsWith("(") ? undefined : expand(match[2], scope, cwd));
+          const [, name, value = ""] = ASSIGNMENT.exec(word) ?? [];
+          if (name) assign(scope, name, value.startsWith("(") ? undefined : expand(value, scope, cwd));
         }
         return;
       }
       for (const word of raw) {
-        const append = /^([A-Za-z_]\w*)\+=/.exec(word);
-        if (append) scope.set(append[1], undefined);
+        const appended = /^([A-Za-z_]\w*)\+=/.exec(word)?.[1];
+        if (appended) scope.set(appended, undefined);
       }
       // VAR=x cmd "$VAR": the prefix does not affect this command's own words, so it is only skipped.
-      while (raw.length && ASSIGNMENT.test(raw[0])) raw = raw.slice(1);
+      while (raw[0] !== undefined && ASSIGNMENT.test(raw[0])) raw = raw.slice(1);
       if (!raw.length) return;
       const expanded = raw.map((word) => expand(word, scope, cwd));
       commands.push({ words: expanded, raw, cwd });
@@ -246,7 +251,7 @@ export function parse(text: string, directory: string | undefined): Parsed {
         for (const word of expanded.slice(1)) if (word && /^[A-Za-z_]\w*$/.test(word)) scope.set(word, undefined);
       } else if (name === "cd") {
         const target = raw.length === 1 ? homedir() : expanded[1];
-        const known = raw.length <= 2 || /^[<>\d]/.test(raw[2]);
+        const known = raw[2] === undefined || /^[<>\d]/.test(raw[2]);
         if (!known || target === undefined || /^[-+]/.test(target) || /[*?[]/.test(target)) cwd = undefined;
         else if (target.startsWith("/")) cwd = resolve(target);
         else cwd = cwd === undefined ? undefined : resolve(cwd, target);

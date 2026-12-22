@@ -64,7 +64,7 @@ export function setupPromptCompletion(context: Plugin.Context, runtime: TuiRunti
   });
 
   const snapshot = () => completionSnapshot(context, foreground);
-  scheduler = new PredictionScheduler({
+  scheduler = PredictionScheduler.system({
     options,
     controller,
     snapshot,

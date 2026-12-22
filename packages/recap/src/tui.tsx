@@ -351,7 +351,8 @@ function recapFailure(error: unknown): { message: string; retryable: boolean; pe
       !(status === 400 && unavailable)) ||
     cause?.permanent === true;
   const details = [
-    message !== reason ? message : undefined,
+    // An SDK error with a reason only wraps its cause, so the cause says more.
+    reason && (cause || message === reason) ? undefined : message,
     status === undefined ? undefined : `HTTP ${status}`,
     cause?.message,
   ].filter((value): value is string => Boolean(value));
@@ -361,6 +362,7 @@ function recapFailure(error: unknown): { message: string; retryable: boolean; pe
       !permanent &&
       (unavailable ||
         tag === "ServiceUnavailableError" ||
+        (tag === "ProviderRequestError" && /^(?:overloaded|rate_limit|provider)$/.test(reason ?? "")) ||
         reason === "Transport" ||
         name === "TimeoutError" ||
         (status !== undefined && (status === 408 || status === 429 || (status >= 500 && status < 600))) ||

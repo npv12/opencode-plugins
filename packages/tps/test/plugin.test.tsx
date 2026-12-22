@@ -8,7 +8,7 @@ import { createSignal } from "solid-js";
 
 const entrypoint = process.env.OPENCODE_TPS_TEST_ENTRYPOINT;
 if (entrypoint) ensureRuntimePluginSupport({ additional: { "@opencode/plugin/tui": { Plugin } } });
-const { default: plugin }: typeof import("../tui") = await import(entrypoint ?? "../tui");
+const { default: plugin }: typeof import("../src/tui") = await import(entrypoint ?? "../src/tui");
 
 let dispose: (() => void) | undefined;
 afterEach(() => {

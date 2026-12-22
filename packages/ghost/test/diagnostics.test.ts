@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { completionStatus } from "../src/opencode/diagnostics";
 
+const noStats = { requests: 0, cacheHits: 0, cancelled: 0, errors: 0, latencyMs: null };
+
 const snapshot = {
   presentable: true,
   requestable: true,
@@ -14,7 +16,7 @@ test("completion status is a complete English report", () => {
     automatic: true,
     broken: false,
     state: { status: "ready", suggestion: "PRIVATE_SUGGESTION" },
-    stats: { requests: 3, cacheHits: 1, errors: 0, latencyMs: 120 },
+    stats: { ...noStats, requests: 3, cacheHits: 1, errors: 0, latencyMs: 120 },
     snapshot,
     timeoutMs: 7000,
   });
@@ -35,7 +37,7 @@ test("completion status is a complete English report", () => {
 });
 
 test("mode reflects manual and stopped-after-error states", () => {
-  const base = { state: { status: "idle" }, stats: {}, snapshot, timeoutMs: 7000 };
+  const base = { broken: false, state: { status: "idle" as const }, stats: noStats, snapshot, timeoutMs: 7000 };
   assert.match(completionStatus({ ...base, automatic: false }), /^Mode: manual$/m);
   assert.match(completionStatus({ ...base, automatic: true, broken: true }), /^Mode: stopped after an error$/m);
 });
@@ -45,7 +47,7 @@ test("the sanitized controller error and its reason are surfaced", () => {
     automatic: true,
     broken: false,
     state: { status: "error", reason: "request-failed", error: "Prediction request failed." },
-    stats: { requests: 1, cacheHits: 0, errors: 1, latencyMs: 30 },
+    stats: { ...noStats, requests: 1, cacheHits: 0, errors: 1, latencyMs: 30 },
     snapshot,
     timeoutMs: 7000,
   });
@@ -60,7 +62,7 @@ test("a stopped UI reports an error even when model generation completed success
     automatic: true,
     broken: true,
     state: { status: "ready", suggestion: "PRIVATE_SUGGESTION" },
-    stats: { requests: 1, errors: 0 },
+    stats: { ...noStats, requests: 1, errors: 0 },
     snapshot,
     timeoutMs: 15000,
   });
@@ -80,7 +82,7 @@ test("a timeout surfaces the sanitized reason, message and configured limit", ()
       reason: "request-timeout",
       error: "Prediction timed out. Try again or increase timeoutMs.",
     },
-    stats: { requests: 2, cacheHits: 0, errors: 1, latencyMs: 15000 },
+    stats: { ...noStats, requests: 2, cacheHits: 0, errors: 1, latencyMs: 15000 },
     snapshot,
     timeoutMs: 15000,
   });
@@ -95,8 +97,8 @@ test("a reason without an error is still reported", () => {
     automatic: true,
     broken: false,
     state: { status: "none", reason: "ineligible" },
-    stats: {},
-    snapshot: { presentable: false, requestable: false, model: null, context: "" },
+    stats: noStats,
+    snapshot: { presentable: false, requestable: false, model: undefined, context: "" },
     timeoutMs: 7000,
   });
   assert.match(report, /^State: none$/m);
@@ -115,12 +117,11 @@ test("no prefix, suggestion or context body ever reaches the report", () => {
       prefix: "SECRET_PREFIX",
       suggestion: "SECRET_SUGGESTION",
     },
-    stats: { requests: 1, cacheHits: 0, errors: 1, latencyMs: 0 },
+    stats: { ...noStats, requests: 1, cacheHits: 0, errors: 1, latencyMs: 0 },
     snapshot: {
       presentable: false,
       requestable: false,
-      model: null,
-      prefix: "SECRET_PREFIX",
+      model: undefined,
       context: "SECRET_CONTEXT_BODY",
     },
     timeoutMs: 7000,
@@ -134,8 +135,15 @@ test("no prefix, suggestion or context body ever reaches the report", () => {
   assert.match(report, /^Last latency: 0 ms · context: 19 UTF-16 units$/m);
 });
 
-test("missing state, stats and snapshot degrade to explicit English defaults", () => {
-  const report = completionStatus({ automatic: true, broken: false, timeoutMs: 7000 });
+test("an idle controller without a snapshot reports explicit English defaults", () => {
+  const report = completionStatus({
+    automatic: true,
+    broken: false,
+    state: { status: "idle" },
+    stats: noStats,
+    snapshot: undefined,
+    timeoutMs: 7000,
+  });
   assert.match(report, /^State: idle$/m);
   assert.match(report, /^Prompt: hidden · requests: blocked$/m);
   assert.match(report, /^Model: not selected$/m);

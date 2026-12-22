@@ -92,9 +92,8 @@ async function initEmbedder(): Promise<void> {
 }
 
 async function getEmbedder(): Promise<FeatureExtractionPipeline> {
-  if (!embedder) {
-    await initEmbedder();
-  }
+  if (!embedder) await initEmbedder();
+  if (!embedder) throw new Error("The embedding model did not load.");
   return embedder;
 }
 

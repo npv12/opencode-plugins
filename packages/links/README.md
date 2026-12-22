@@ -58,11 +58,7 @@ Set `githubStatus: false` in the plugin options to skip the `gh` calls.
 
 ## Development
 
-```sh
-bun install
-bun run check
-bun run build
-```
+See the [repository README](https://github.com/npv12/opencode-plugins#development).
 
 The TUI entry is deliberately a single file: OpenCode's hot reloader only
 cache-busts the entry, so splitting the extractor into a module would load a

@@ -6,8 +6,7 @@ type Message = ReturnType<Plugin.Context["data"]["session"]["message"]["list"]>[
 /** The text of the latest assistant replies, oldest first. */
 export function latestReplies(messages: readonly Message[]): string[] {
   const replies: string[] = [];
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index];
+  for (const message of messages.toReversed()) {
     // Group replies across background notifications, stopping at their user
     // prompt. While a new prompt is unanswered, keep the last available group.
     if (message.type === "user" && replies.length) break;
@@ -35,11 +34,11 @@ export function quoteTrigger(beforeCursor: string) {
 
   let fence: { character: string; length: number } | undefined;
   for (const previous of lines) {
-    const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(previous);
-    if (!match) continue;
+    const [, marker, info = ""] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(previous) ?? [];
+    if (!marker) continue;
     if (!fence) {
-      fence = { character: match[1][0], length: match[1].length };
-    } else if (match[1][0] === fence.character && match[1].length >= fence.length && !match[2].trim()) {
+      fence = { character: marker.charAt(0), length: marker.length };
+    } else if (marker.charAt(0) === fence.character && marker.length >= fence.length && !info.trim()) {
       fence = undefined;
     }
   }

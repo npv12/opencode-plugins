@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
-
-const { blockquote, filterParagraphs, paragraphs, quoteTrigger, truncateParagraph, readMaxQuoteChars } = (await import(
-  new URL("./quotes.js", import.meta.resolve("@npv12/opencode-quick-quote/tui")).href
-)) as typeof import("../dist/quotes.js");
+import {
+  blockquote,
+  filterParagraphs,
+  paragraphs,
+  quoteTrigger,
+  truncateParagraph,
+  readMaxQuoteChars,
+} from "../src/quotes";
 
 describe("paragraphs", () => {
   test("preserves multiline paragraphs and individual list items", () => {
@@ -43,17 +47,17 @@ test("suppresses completion inside fenced code, including longer fences", () => 
 
 test("filters all search words case-insensitively, retaining message order", () => {
   const items = ["Call her on Saturday.", "Send her a message.", "Saturday: call again."];
-  expect(filterParagraphs(items, "SAT call")).toEqual([items[0], items[2]]);
+  expect(filterParagraphs(items, "SAT call")).toEqual([items[0]!, items[2]!]);
   expect(filterParagraphs(items, "")).toEqual(items);
   expect(filterParagraphs(items, "Sunday")).toEqual([]);
 });
 
 test("matches diacritic letters with plain ASCII search, both ways", () => {
   const items = ["Návrh A: Spočítaj celé číslo.", "Žiadny návrh neostal."];
-  expect(filterParagraphs(items, "spocitaj")).toEqual([items[0]]);
+  expect(filterParagraphs(items, "spocitaj")).toEqual([items[0]!]);
   expect(filterParagraphs(items, "na")).toEqual(items);
-  expect(filterParagraphs(items, "žiadny")).toEqual([items[1]]);
-  expect(filterParagraphs([items[0]], "cé")).toEqual([items[0]]);
+  expect(filterParagraphs(items, "žiadny")).toEqual([items[1]!]);
+  expect(filterParagraphs([items[0]!], "cé")).toEqual([items[0]!]);
 });
 
 describe("truncateParagraph", () => {

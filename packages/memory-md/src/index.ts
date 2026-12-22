@@ -4,7 +4,7 @@ import { BootstrapManager } from "./BootstrapManager";
 import { MemoryManager } from "./MemoryManager";
 import { getProjectNameFromDirectory, loadConfig } from "./config";
 import { BOOTSTRAP_INSTRUCTIONS, MEMORY_AWARENESS_INSTRUCTIONS } from "./memoryInstructions";
-import type { SessionState } from "./types";
+import type { MemoryInput, SessionState } from "./types";
 import { validateAction, validateContent, validateTarget, validateTimestamp } from "./validation";
 
 const sessionStates = new Map<string, SessionState>();
@@ -64,7 +64,7 @@ export default Plugin.define({
       },
     );
 
-    await ctx.tool.transform(async (tools: { add: (tool: any) => void }) => {
+    await ctx.tool.transform((tools) => {
       tools.add({
         name: "memory",
         description: [
@@ -128,8 +128,9 @@ export default Plugin.define({
           required: ["result"],
           additionalProperties: false,
         },
-        execute: async (args: any, context: { sessionID: string }) => {
-          const sessionID = context.sessionID;
+        execute: async (input, { sessionID }) => {
+          // OpenCode validates the call against the input schema above.
+          const args = input as MemoryInput;
           sessionStates.set(sessionID, {
             memoryOperations: [
               {

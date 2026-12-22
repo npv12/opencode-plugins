@@ -51,3 +51,19 @@ export interface SessionState {
   memoryOperations: SessionMemoryOperation[];
   lastDailyUpdate: string | null;
 }
+
+/** Arguments of the memory tool, matching its input schema. */
+export interface MemoryInput {
+  action: "read" | "write" | "edit" | "delete" | "search" | "list" | "reindex";
+  target?: MemoryTarget;
+  content?: string;
+  mode?: "append" | "overwrite";
+  date?: string;
+  query?: string;
+  max_results?: number;
+  oldString?: string;
+  newString?: string;
+  timestamp?: string;
+  period?: string;
+  projectName?: string;
+}

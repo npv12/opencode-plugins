@@ -7,6 +7,7 @@ import {
   type EditBufferRenderable,
   type Renderable,
 } from "@opentui/core";
+import type { JSX } from "@opentui/solid";
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import {
   blockquote,
@@ -291,6 +292,6 @@ function mount(ctx: Plugin.Context, prompt: Prompt) {
 export default Plugin.define({
   id: "npv12.opencode-quick-quote",
   setup(ctx) {
-    return ctx.ui.slot({ append: "prompt.footer", render: (prompt) => mount(ctx, prompt) });
+    return ctx.ui.slot({ append: "prompt.footer", render: (prompt) => mount(ctx, prompt) as unknown as JSX.Element });
   },
 });

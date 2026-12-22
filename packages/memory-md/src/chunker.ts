@@ -57,11 +57,10 @@ export function chunkMarkdown(content: string, filePath: string): Chunk[] {
     const headings = [...entry.matchAll(headingRegex)];
     if (!headings.length) addSection(entry, "", timestamp);
     else {
-      addSection(entry.slice(0, headings[0].index), "", timestamp);
-      for (let i = 0; i < headings.length; i++) {
-        const heading = headings[i];
+      addSection(entry.slice(0, headings[0]?.index), "", timestamp);
+      for (const [i, heading] of headings.entries()) {
         const end = headings[i + 1]?.index ?? entry.length;
-        addSection(entry.slice(heading.index + heading[0].length, end), heading[2].trim(), timestamp);
+        addSection(entry.slice(heading.index + heading[0].length, end), (heading[2] ?? "").trim(), timestamp);
       }
     }
   };
@@ -69,9 +68,8 @@ export function chunkMarkdown(content: string, filePath: string): Chunk[] {
   const markers = [...content.matchAll(timestampRegex)];
   if (!markers.length) addEntry(content);
   else {
-    addEntry(content.slice(0, markers[0].index));
-    for (let i = 0; i < markers.length; i++) {
-      const marker = markers[i];
+    addEntry(content.slice(0, markers[0]?.index));
+    for (const [i, marker] of markers.entries()) {
       addEntry(content.slice(marker.index + marker[0].length, markers[i + 1]?.index), marker[1]);
     }
   }

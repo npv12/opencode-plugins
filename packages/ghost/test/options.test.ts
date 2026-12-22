@@ -13,17 +13,21 @@ test("options keep existing defaults and clamp numeric settings", () => {
   assert.deepEqual(readOptions({ typingDebounceMs: NaN, cooldownMs: "0", timeoutMs: Infinity }), readOptions({}));
 });
 
-function context(options = {}, variants = ["high", "low", "minimal"]) {
-  const selected = { providerID: "test", modelID: "fast", variant: "high" };
-  return { options, selected, ui: { model: { current: () => selected, variant: { list: () => variants } } } };
+type Selected = { providerID: string; modelID: string; variant: string };
+
+function context(options: Record<string, unknown> = {}, variants = ["high", "low", "minimal"]) {
+  const selected: Selected = { providerID: "test", modelID: "fast", variant: "high" };
+  const current = (): Selected | undefined => selected;
+  return { options, selected, ui: { model: { current, variant: { list: () => variants } } } };
 }
 
 test("prediction model prefers minimal then low without changing the selected variant", () => {
-  for (const [variants, expected] of [
+  const cases: [string[], string | undefined][] = [
     [["low", "minimal"], "minimal"],
     [["high", "low"], "low"],
     [["high"], undefined],
-  ]) {
+  ];
+  for (const [variants, expected] of cases) {
     const host = context({}, variants);
     assert.deepEqual(predictionModel(host), { providerID: "test", id: "fast", variant: expected });
     assert.equal(host.selected.variant, "high");

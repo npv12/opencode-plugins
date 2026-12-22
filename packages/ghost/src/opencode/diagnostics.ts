@@ -1,13 +1,18 @@
-function text(value) {
-  return typeof value === "string" && value.length > 0 ? value : null;
+import type { PredictionState, PredictionStats } from "../prediction/controller";
+import type { CompletionSnapshot } from "./snapshot";
+
+interface CompletionReport {
+  automatic: boolean;
+  broken: boolean;
+  state: PredictionState;
+  stats: PredictionStats;
+  /** Undefined until the first refresh. */
+  snapshot: Pick<CompletionSnapshot, "presentable" | "requestable" | "model" | "context"> | undefined;
+  timeoutMs: number;
 }
 
-function modelLabel(model) {
-  if (model == null || typeof model !== "object") return "not selected";
-  const provider = text(model.providerID);
-  const id = text(model.id);
-  if (provider == null || id == null) return "not selected";
-  return `${provider}/${id} · ${text(model.variant) ?? "default"}`;
+function modelLabel(model: CompletionSnapshot["model"]): string {
+  return model ? `${model.providerID}/${model.id} · ${model.variant || "default"}` : "not selected";
 }
 
 /**
@@ -17,33 +22,21 @@ function modelLabel(model) {
  * metadata and lengths only. A prompt prefix, a suggestion or the assembled
  * context body therefore cannot leak into the report, and the only
  * controller-provided text surfaced is the sanitized reason/error label.
- *
- * @param {{
- *   automatic?: boolean,
- *   broken?: boolean,
- *   state?: {status?: string, reason?: string, error?: string},
- *   stats?: {requests?: number, cacheHits?: number, errors?: number, latencyMs?: number|null},
- *   snapshot?: {presentable?: boolean, requestable?: boolean, model?: object|null, context?: string},
- *   timeoutMs?: number,
- * }} input
- * @returns {string}
  */
-export function completionStatus({ automatic, broken, state, stats, snapshot, timeoutMs } = {}) {
-  const current = state ?? {};
-  const counters = stats ?? {};
+export function completionStatus({ automatic, broken, state, stats, snapshot, timeoutMs }: CompletionReport): string {
   const lines = [
-    `Mode: ${broken ? "stopped after an error" : automatic === false ? "manual" : "automatic"}`,
-    `State: ${broken ? "error" : (text(current.status) ?? "idle")}`,
+    `Mode: ${broken ? "stopped after an error" : automatic ? "automatic" : "manual"}`,
+    `State: ${broken ? "error" : state.status}`,
   ];
-  const reason = broken ? "ui-runtime-error" : text(current.reason);
-  if (reason != null) lines.push(`Reason: ${reason}`);
-  const error = broken ? "The completion UI stopped after an error." : text(current.error);
-  if (error != null) lines.push(`Error: ${error}`);
+  const reason = broken ? "ui-runtime-error" : state.reason;
+  if (reason) lines.push(`Reason: ${reason}`);
+  const error = broken ? "The completion UI stopped after an error." : state.error;
+  if (error) lines.push(`Error: ${error}`);
   lines.push(
     `Prompt: ${snapshot?.presentable ? "available" : "hidden"} · requests: ${snapshot?.requestable ? "available" : "blocked"}`,
     `Model: ${modelLabel(snapshot?.model)}`,
-    `Requests: ${counters.requests ?? 0} · cache: ${counters.cacheHits ?? 0} · errors: ${counters.errors ?? 0}`,
-    `Last latency: ${counters.latencyMs ?? "n/a"} ms · context: ${snapshot?.context?.length ?? 0} UTF-16 units`,
+    `Requests: ${stats.requests} · cache: ${stats.cacheHits} · errors: ${stats.errors}`,
+    `Last latency: ${stats.latencyMs ?? "n/a"} ms · context: ${snapshot?.context?.length ?? 0} UTF-16 units`,
     `Timeout: ${timeoutMs} ms`,
   );
   return lines.join("\n");

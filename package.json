@@ -29,7 +29,7 @@
   "scripts": {
     "format": "prettier --write .",
     "build": "bun run --filter './packages/*' build",
-    "check": "prettier --check . && tsc && bun run build && bun run --filter './packages/*' test",
+    "check": "prettier --check . && tsc && bun run build && bun test ./test && bun run --filter './packages/*' test",
     "release": "bun scripts/release.ts"
   },
   "devDependencies": {

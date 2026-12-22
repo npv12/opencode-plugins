@@ -1,4 +1,4 @@
-# permission-reviewer
+# @npv12/opencode-permission-reviewer
 
 Reviews the shell commands your OpenCode permission rules leave at `ask`. A decision model (Jev by default) answers a
 fixed set of questions about each command; safe ones run without a prompt, and the rest ask you with a plain-English
@@ -41,7 +41,7 @@ falls back to the default. The checks above are not configurable: every one is a
 {
   "plugins": [
     {
-      "package": "./plugins/permission-reviewer",
+      "package": "@npv12/opencode-permission-reviewer",
       "options": {
         "policy": "adb devices count as this machine. A project's own tmp/ or temp/ folder is scratch space.",
       },
@@ -59,6 +59,9 @@ falls back to the default. The checks above are not configurable: every one is a
 
 Out of the box, only localhost, `127.0.0.1` and local docker containers count as this machine, and only the system
 temp folders count as scratch space.
+
+The plugin only sees commands OpenCode would ask about, and OpenCode allows everything by default. Set `shell *` to `ask`
+in `permissions` for it to have something to review.
 
 ## Audit log
 

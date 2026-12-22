@@ -8,53 +8,63 @@ const DEFAULT_MAX_CHARACTERS = 10000;
 // never selected, so transient execution events cannot change the context.
 const TEXT_PART_TYPES = new Set(["text", "input_text", "output_text", "message"]);
 
-function asList(messages) {
+interface Entry {
+  role: "user" | "assistant";
+  text: string;
+}
+
+interface ContextOptions {
+  maxCharacters?: number;
+  running?: boolean;
+}
+
+type Fields = Record<string, unknown>;
+
+function fields(value: unknown): Fields {
+  return value != null && typeof value === "object" ? (value as Fields) : {};
+}
+
+function asList(messages: unknown): unknown[] {
   if (Array.isArray(messages)) return messages;
   if (messages instanceof Map) return Array.from(messages.values());
-  if (messages != null && typeof messages === "object") return Object.values(messages);
-  return [];
+  return Object.values(fields(messages));
 }
 
-function roleOf(message) {
-  const raw = message?.role ?? message?.info?.role ?? message?.payload?.role ?? message?.author?.role ?? message?.type;
-  if (typeof raw !== "string") return null;
-  const role = raw.toLowerCase();
-  return role === "user" || role === "assistant" ? role : null;
+function firstString(...values: unknown[]): string | undefined {
+  return values.find((value) => typeof value === "string");
 }
 
-function partText(part) {
-  if (typeof part === "string") return part;
-  if (part == null || typeof part !== "object") return "";
-  const type =
-    typeof part.type === "string"
-      ? part.type.toLowerCase()
-      : typeof part.kind === "string"
-        ? part.kind.toLowerCase()
-        : null;
+function roleOf(message: Fields): Entry["role"] | undefined {
+  const raw =
+    message.role ??
+    fields(message.info).role ??
+    fields(message.payload).role ??
+    fields(message.author).role ??
+    message.type;
+  const role = typeof raw === "string" ? raw.toLowerCase() : undefined;
+  return role === "user" || role === "assistant" ? role : undefined;
+}
+
+function partText(value: unknown): string {
+  if (typeof value === "string") return value;
+  const part = fields(value);
+  const type = firstString(part.type, part.kind)?.toLowerCase();
   if (type != null && !TEXT_PART_TYPES.has(type)) return "";
-  if (typeof part.text === "string") return part.text;
-  if (typeof part.content === "string") return part.content;
-  return "";
+  return firstString(part.text, part.content) ?? "";
 }
 
-function textOf(message) {
-  if (typeof message?.text === "string") return message.text;
-  if (typeof message?.payload?.text === "string") return message.payload.text;
-  if (typeof message?.content === "string") return message.content;
-  const parts = Array.isArray(message?.parts)
-    ? message.parts
-    : Array.isArray(message?.payload?.parts)
-      ? message.payload.parts
-      : Array.isArray(message?.content)
-        ? message.content
-        : null;
-  if (parts == null) return "";
+function textOf(message: Fields): string {
+  const payload = fields(message.payload);
+  const text = firstString(message.text, payload.text, message.content);
+  if (text != null) return text;
+  const parts = [message.parts, payload.parts, message.content].find((value) => Array.isArray(value)) ?? [];
   return parts.map(partText).filter(Boolean).join("\n");
 }
 
-function select(messages, running) {
-  const entries = [];
-  for (const message of asList(messages)) {
+function select(messages: unknown, running: boolean): Entry[] {
+  const entries: Entry[] = [];
+  for (const value of asList(messages)) {
+    const message = fields(value);
     const role = roleOf(message);
     if (role == null) continue;
     const text = textOf(message).trim();
@@ -66,13 +76,7 @@ function select(messages, running) {
   if (running) {
     // Drop assistant output produced after the most recent user message: it is
     // the still-running reply, not completed conversation.
-    let lastUser = -1;
-    for (let index = entries.length - 1; index >= 0; index -= 1) {
-      if (entries[index].role === "user") {
-        lastUser = index;
-        break;
-      }
-    }
+    const lastUser = entries.findLastIndex((entry) => entry.role === "user");
     if (lastUser >= 0) {
       filtered = entries.filter((entry, index) => entry.role === "user" || index < lastUser);
     }
@@ -82,7 +86,7 @@ function select(messages, running) {
   return filtered.slice(-MAX_MESSAGES);
 }
 
-function bound(selected, maxCharacters) {
+function bound(selected: Entry[], maxCharacters: number): string {
   const limit =
     Number.isFinite(maxCharacters) && maxCharacters > 0 ? Math.floor(maxCharacters) : DEFAULT_MAX_CHARACTERS;
   let list = selected.map(({ role, text }) => ({ role, text }));
@@ -92,9 +96,10 @@ function bound(selected, maxCharacters) {
 
   for (;;) {
     const json = JSON.stringify(list);
-    if (json.length <= limit || list.length === 0) return json;
+    if (json.length <= limit) return json;
 
-    const last = list[list.length - 1];
+    const last = list.at(-1);
+    if (!last) return json;
     const head = list.slice(0, -1);
     if (last.text.length === 0) {
       list = head;
@@ -132,26 +137,20 @@ function bound(selected, maxCharacters) {
  * results, reasoning, files, images and system messages are ignored.
  *
  * Pure and synchronous: it does not call Node-only APIs.
- *
- * @param {unknown} messages messages in chronological order (oldest first)
- * @param {{maxCharacters?: number, running?: boolean}} [options]
- * @returns {string} bounded JSON array of {role, text}
  */
-export function contextText(messages, { maxCharacters = DEFAULT_MAX_CHARACTERS, running = false } = {}) {
-  const selected = select(messages, running === true);
-  return bound(selected, maxCharacters);
+export function contextText(
+  messages: unknown,
+  { maxCharacters = DEFAULT_MAX_CHARACTERS, running = false }: ContextOptions = {},
+): string {
+  return bound(select(messages, running), maxCharacters);
 }
 
 /**
  * Build the bounded JSON conversation context plus its revision. The revision
  * hashes the selected bounded data so transient events during a running
  * execution do not change it. Requires a Node-compatible SHA-256 runtime.
- *
- * @param {unknown} messages messages in chronological order (oldest first)
- * @param {{maxCharacters?: number, running?: boolean}} [options]
- * @returns {{text: string, revision: string}}
  */
-export function buildContext(messages, options = {}) {
+export function buildContext(messages: unknown, options: ContextOptions = {}): { text: string; revision: string } {
   const text = contextText(messages, options);
   const revision = createHash("sha256").update(text, "utf8").digest("hex");
   return { text, revision };

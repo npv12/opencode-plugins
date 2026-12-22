@@ -1,41 +1,59 @@
-const clock = { now: Date.now, setTimeout, clearTimeout };
+import type { PredictionController, PredictionSnapshot } from "../prediction/controller";
+import type { CompletionOptions } from "./options";
 
-function snapshotKey(snapshot) {
+export type SchedulerSnapshot = PredictionSnapshot & { running: boolean };
+
+/** Injectable so tests can drive time. */
+export interface Clock<Timer> {
+  now(): number;
+  setTimeout(callback: () => void, delay: number): Timer;
+  clearTimeout(timer: Timer | undefined): void;
+}
+
+const systemClock: Clock<ReturnType<typeof setTimeout>> = {
+  now: Date.now,
+  setTimeout: (callback, delay) => setTimeout(callback, delay),
+  clearTimeout: (timer) => clearTimeout(timer),
+};
+
+export interface SchedulerOptions {
+  options: Pick<CompletionOptions, "automatic" | "debounceMs" | "cooldownMs">;
+  controller: Pick<PredictionController, "needsRequest" | "update" | "request">;
+  snapshot(): SchedulerSnapshot;
+  run(callback: () => void): void;
+  onFailure(error: unknown): void;
+  onUnavailable(): void;
+}
+
+function snapshotKey(snapshot: SchedulerSnapshot): string {
   return JSON.stringify([snapshot.sessionID, snapshot.revision, snapshot.model, snapshot.prefix]);
 }
 
 /** Owns debounce/cooldown and deferred manual requests, not prediction state. */
-export class PredictionScheduler {
-  #options;
-  #controller;
-  #snapshot;
-  #run;
-  #onFailure;
-  #onUnavailable;
-  #clock;
-  #timer;
-  #manual;
-  #key;
+export class PredictionScheduler<Timer = ReturnType<typeof setTimeout>> {
+  #host: SchedulerOptions;
+  #clock: Clock<Timer>;
+  #timer: Timer | undefined;
+  #manual: Timer | undefined;
+  #key: string | undefined;
   #nextRequestAt = 0;
-  #serial = 0;
   #disposed = false;
 
-  constructor({ options, controller, snapshot, run, onFailure, onUnavailable, timer = clock }) {
-    this.#options = options;
-    this.#controller = controller;
-    this.#snapshot = snapshot;
-    this.#run = run;
-    this.#onFailure = onFailure;
-    this.#onUnavailable = onUnavailable;
-    this.#clock = timer;
+  constructor(host: SchedulerOptions, clock: Clock<Timer>) {
+    this.#host = host;
+    this.#clock = clock;
   }
 
-  schedule(current) {
+  static system(host: SchedulerOptions): PredictionScheduler {
+    return new PredictionScheduler(host, systemClock);
+  }
+
+  schedule(current: SchedulerSnapshot): void {
     if (this.#disposed) return;
     const blank = current.prefix === "" && current.context !== "[]" && !current.running;
     if (
-      !this.#options.automatic ||
-      !this.#controller.needsRequest ||
+      !this.#host.options.automatic ||
+      !this.#host.controller.needsRequest ||
       !current.requestable ||
       (!blank && Array.from(current.prefix.trim()).length < 3)
     ) {
@@ -49,28 +67,28 @@ export class PredictionScheduler {
     this.#timer = this.#clock.setTimeout(
       () => {
         this.#timer = undefined;
-        this.#run(() => {
-          const latest = this.#snapshot();
-          this.#controller.update(latest);
-          if (snapshotKey(latest) !== key || !this.#controller.needsRequest) return;
+        this.#host.run(() => {
+          const latest = this.#host.snapshot();
+          this.#host.controller.update(latest);
+          if (snapshotKey(latest) !== key || !this.#host.controller.needsRequest) return;
           this.#request(latest, false);
         });
       },
-      Math.max(this.#options.debounceMs, this.#nextRequestAt - this.#clock.now()),
+      Math.max(this.#host.options.debounceMs, this.#nextRequestAt - this.#clock.now()),
     );
   }
 
-  requestManual(sessionID) {
+  requestManual(sessionID: string): void {
     if (this.#disposed) return;
     this.cancelAutomatic();
     this.#clock.clearTimeout(this.#manual);
     // Let the command palette close and return focus to the prompt first.
     this.#manual = this.#clock.setTimeout(() => {
       this.#manual = undefined;
-      this.#run(() => {
-        const current = this.#snapshot();
+      this.#host.run(() => {
+        const current = this.#host.snapshot();
         if (!current.requestable || current.sessionID !== sessionID) {
-          this.#onUnavailable();
+          this.#host.onUnavailable();
           return;
         }
         this.#request(current, true);
@@ -78,18 +96,17 @@ export class PredictionScheduler {
     }, 100);
   }
 
-  #request(snapshot, manual) {
-    this.#nextRequestAt = this.#clock.now() + this.#options.cooldownMs;
-    const source = `${manual ? "manual" : "prediction"}:${++this.#serial}`;
-    void this.#controller.request(snapshot, source, { manual }).catch(this.#onFailure);
+  #request(snapshot: SchedulerSnapshot, manual: boolean): void {
+    this.#nextRequestAt = this.#clock.now() + this.#host.options.cooldownMs;
+    this.#host.controller.request(snapshot, { manual }).catch(this.#host.onFailure);
   }
 
-  cancelAutomatic() {
+  cancelAutomatic(): void {
     this.#clock.clearTimeout(this.#timer);
     this.#timer = undefined;
   }
 
-  dispose() {
+  dispose(): void {
     this.#disposed = true;
     this.cancelAutomatic();
     this.#clock.clearTimeout(this.#manual);

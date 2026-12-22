@@ -16,5 +16,5 @@ test("does not split identifiers, paths, emoji or combining marks", () => {
 });
 
 test("blank or missing suffix does not insert separators alone", () => {
-  for (const value of ["", " ", "   ", undefined, null]) assert.equal(nextWordChunk(value), "");
+  for (const value of ["", " ", "   ", undefined]) assert.equal(nextWordChunk(value), "");
 });

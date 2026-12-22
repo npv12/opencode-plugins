@@ -2,11 +2,12 @@
 import { test, expect } from "bun:test";
 import { testRender } from "@opentui/solid";
 import * as core from "@opentui/core";
+import type { TextareaRenderable } from "@opentui/core";
 import { createInlineGhost } from "../src/editor/ghost";
 import { testTheme } from "./fixtures/theme";
 
-async function fixture(mode = "dark", width = 42, height = 12) {
-  let editor;
+async function fixture(mode: "light" | "dark" = "dark", width = 42, height = 12) {
+  let mounted: TextareaRenderable | undefined;
   const theme = testTheme(mode);
   const ui = await testRender(
     () => (
@@ -21,8 +22,8 @@ async function fixture(mode = "dark", width = 42, height = 12) {
             backgroundColor="transparent"
             focusedBackgroundColor="transparent"
             placeholder="Введите запрос"
-            ref={(node) => {
-              editor = node;
+            ref={(node: TextareaRenderable) => {
+              mounted = node;
               node.focus();
             }}
           />
@@ -33,9 +34,11 @@ async function fixture(mode = "dark", width = 42, height = 12) {
     { width, height },
   );
   await ui.renderOnce();
-  const failures = [];
+  if (!mounted) throw new Error("The editor did not mount");
+  const editor = mounted;
+  const failures: unknown[] = [];
   const ghost = createInlineGhost(core, ui.renderer, (error) => failures.push(error));
-  const show = async (prefix, suffix) => {
+  const show = async (prefix: string, suffix: string) => {
     editor.setText(prefix);
     editor.gotoBufferEnd();
     ghost.update(editor, prefix, suffix, theme.text.muted);
@@ -57,24 +60,25 @@ async function fixture(mode = "dark", width = 42, height = 12) {
   };
 }
 
-function minimumHeight(editor) {
-  return typeof editor.getMinHeight === "function" ? editor.getMinHeight() : editor.getLayoutNode().getMinHeight();
-}
-
-test.each(["light", "dark"])("ghost is inside the real input and not in its buffer in %s theme", async (mode) => {
-  const f = await fixture(mode);
-  try {
-    await f.show("Проверь", " тесты");
-    expect(f.ui.captureCharFrame()).toContain("Проверь тесты");
-    expect(f.ui.captureCharFrame()).not.toContain("→");
-    expect(f.editor.plainText).toBe("Проверь");
-    expect(f.editor.getTextRangeByCoords(0, 0, f.editor.logicalCursor.row, f.editor.logicalCursor.col)).toBe("Проверь");
-    expect(f.ghost.visible).toBe(true);
-    expect(f.failures).toHaveLength(0);
-  } finally {
-    f.stop();
-  }
-});
+test.each(["light", "dark"] as const)(
+  "ghost is inside the real input and not in its buffer in %s theme",
+  async (mode) => {
+    const f = await fixture(mode);
+    try {
+      await f.show("Проверь", " тесты");
+      expect(f.ui.captureCharFrame()).toContain("Проверь тесты");
+      expect(f.ui.captureCharFrame()).not.toContain("→");
+      expect(f.editor.plainText).toBe("Проверь");
+      expect(f.editor.getTextRangeByCoords(0, 0, f.editor.logicalCursor.row, f.editor.logicalCursor.col)).toBe(
+        "Проверь",
+      );
+      expect(f.ghost.visible).toBe(true);
+      expect(f.failures).toHaveLength(0);
+    } finally {
+      f.stop();
+    }
+  },
+);
 
 test("ghost replaces the empty-field placeholder and restores it on cleanup", async () => {
   const f = await fixture();
@@ -110,7 +114,7 @@ test("the underlay does not steal mouse clicks or selections", async () => {
 test("wrapping stays inside input, handles Unicode and restores original minimum height", async () => {
   const f = await fixture("dark", 22);
   try {
-    const original = { ...minimumHeight(f.editor) };
+    const original = { ...f.editor.getMinHeight() };
     await f.show("Проверь", " 🧪 е́ и добавь тесты на регрессии");
     const frame = f.ui.captureCharFrame();
     expect(frame).toContain("🧪");
@@ -122,7 +126,7 @@ test("wrapping stays inside input, handles Unicode and restores original minimum
     f.ghost.clear();
     await f.ui.renderOnce();
     await f.ui.renderOnce();
-    expect(minimumHeight(f.editor)).toEqual(original);
+    expect(f.editor.getMinHeight()).toEqual(original);
     expect(f.editor.height).toBe(1);
     expect(f.failures).toHaveLength(0);
   } finally {

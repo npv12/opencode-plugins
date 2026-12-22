@@ -2,29 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { PREDICTION_PROMPT, makePredictionPrompt, parsePrediction } from "../src/prediction/prompt";
-import { PredictionController } from "../src/prediction/controller";
+import { PredictionController, type PredictionRequest, type PredictionSnapshot } from "../src/prediction/controller";
 import { INVALIDATING_EVENTS } from "../src/opencode/snapshot";
 
 const flush = async (ticks = 4) => {
   for (let i = 0; i < ticks; i += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
+const deferred = () => Promise.withResolvers<{ text: string }>();
 
 const editor1 = { id: "editor-1" };
 const model1 = { providerID: "p", id: "m" };
 
-const snapshot = (overrides = {}) => ({
+const snapshot = (overrides: Partial<PredictionSnapshot> = {}): PredictionSnapshot => ({
   sessionID: "s1",
   editor: editor1,
   prefix: "",
@@ -36,7 +28,7 @@ const snapshot = (overrides = {}) => ({
   ...overrides,
 });
 
-const text = (suggestion) => ({ text: JSON.stringify({ suggestion }) });
+const text = (suggestion: string | null) => ({ text: JSON.stringify({ suggestion }) });
 
 // --- parsing ---------------------------------------------------------------
 
@@ -122,6 +114,7 @@ test("parsePrediction never leaks the raw response in the error text", () => {
     parsePrediction('provider leaked secret {"suggestion":1}');
     assert.fail("expected throw");
   } catch (error) {
+    assert.ok(error instanceof Error);
     assert.equal(error.message, "Invalid prediction response");
     assert.ok(!error.message.includes("secret"));
     assert.ok(!error.message.includes("provider"));
@@ -197,7 +190,7 @@ test("default parsing is unchanged without the continuation flag", () => {
 // --- controller: happy paths ----------------------------------------------
 
 test("starts idle and reaches ready on a successful automatic request", async () => {
-  const changes = [];
+  const changes: string[] = [];
   const call = deferred();
   const controller = new PredictionController({
     generate: () => call.promise,
@@ -205,7 +198,7 @@ test("starts idle and reaches ready on a successful automatic request", async ()
   });
 
   assert.equal(controller.state.status, "idle");
-  assert.equal(await controller.request(snapshot(), "src-1"), true);
+  assert.equal(await controller.request(snapshot()), true);
   assert.equal(controller.state.status, "loading");
   assert.equal(controller.state.sessionID, "s1");
 
@@ -218,22 +211,22 @@ test("starts idle and reaches ready on a successful automatic request", async ()
 });
 
 test("request passes model, prefix, context, prompt and an AbortSignal to generate", async () => {
-  const seen = [];
+  const seen: { request: PredictionRequest; hasSignal: boolean; aborted: boolean }[] = [];
   const controller = new PredictionController({
     generate: (request, options) => {
       seen.push({ request, hasSignal: options.signal instanceof AbortSignal, aborted: options.signal.aborted });
       return Promise.resolve(text("ok"));
     },
   });
-  await controller.request(snapshot({ prefix: "draft" }), "src-1");
+  await controller.request(snapshot({ prefix: "draft" }));
   await flush();
   assert.equal(seen.length, 1);
-  assert.deepEqual(seen[0].request.model, model1);
-  assert.equal(seen[0].request.prefix, "draft");
-  assert.equal(seen[0].request.context, "[]");
-  assert.ok(seen[0].request.prompt.includes(JSON.stringify("draft")));
-  assert.equal(seen[0].hasSignal, true);
-  assert.equal(seen[0].aborted, false);
+  assert.deepEqual(seen[0]?.request.model, model1);
+  assert.equal(seen[0]?.request.prefix, "draft");
+  assert.equal(seen[0]?.request.context, "[]");
+  assert.ok(seen[0]?.request.prompt.includes(JSON.stringify("draft")));
+  assert.equal(seen[0]?.hasSignal, true);
+  assert.equal(seen[0]?.aborted, false);
 });
 
 test("request without identity, model or eligibility is skipped", async () => {
@@ -244,10 +237,10 @@ test("request without identity, model or eligibility is skipped", async () => {
       return Promise.resolve(text("x"));
     },
   });
-  assert.equal(await controller.request(snapshot({ editor: null }), "a"), false);
-  assert.equal(await controller.request(snapshot({ sessionID: null }), "b"), false);
-  assert.equal(await controller.request(snapshot({ model: undefined }), "c"), false);
-  assert.equal(await controller.request(snapshot({ requestable: false }), "d"), false);
+  assert.equal(await controller.request(snapshot({ editor: undefined })), false);
+  assert.equal(await controller.request(snapshot({ sessionID: undefined })), false);
+  assert.equal(await controller.request(snapshot({ model: undefined })), false);
+  assert.equal(await controller.request(snapshot({ requestable: false })), false);
   assert.equal(calls, 0);
 });
 
@@ -259,13 +252,13 @@ test("a null suggestion becomes none/no-suggestion and never loops", async () =>
       return Promise.resolve(text(null));
     },
   });
-  await controller.request(snapshot(), "src-1");
+  await controller.request(snapshot());
   await flush();
   assert.equal(controller.state.status, "none");
   assert.equal(controller.state.reason, "no-suggestion");
   assert.equal(controller.state.suggestion, undefined);
   assert.equal(controller.needsRequest, false);
-  assert.equal(await controller.request(snapshot(), "src-2"), false);
+  assert.equal(await controller.request(snapshot()), false);
   assert.equal(calls, 1);
 });
 
@@ -280,7 +273,7 @@ test("matching typing and backspace reuse the cached candidate without new calls
     },
   });
 
-  await controller.request(snapshot({ prefix: "ab" }), "src-1");
+  await controller.request(snapshot({ prefix: "ab" }));
   await flush();
   assert.equal(controller.state.status, "ready");
   assert.equal(controller.state.suggestion, "cd");
@@ -301,7 +294,7 @@ test("matching typing and backspace reuse the cached candidate without new calls
 
 test("a mid-flight matching prefix change does not cancel and projects against the latest prefix", async () => {
   const call = deferred();
-  let signal;
+  let signal: AbortSignal | undefined;
   const controller = new PredictionController({
     generate: (_, options) => {
       signal = options.signal;
@@ -309,9 +302,9 @@ test("a mid-flight matching prefix change does not cancel and projects against t
     },
   });
 
-  await controller.request(snapshot({ prefix: "ab" }), "src-1");
+  await controller.request(snapshot({ prefix: "ab" }));
   controller.update(snapshot({ prefix: "abc" }));
-  assert.equal(signal.aborted, false);
+  assert.equal(signal?.aborted, false);
   assert.equal(controller.state.status, "loading");
 
   call.resolve({ text: '{"suggestion":"cd"}' });
@@ -324,7 +317,7 @@ test("an incompatible reply yields none/prefix-mismatch and needsRequest for the
   const call = deferred();
   const controller = new PredictionController({ generate: () => call.promise });
 
-  await controller.request(snapshot({ prefix: "ab" }), "src-1");
+  await controller.request(snapshot({ prefix: "ab" }));
   controller.update(snapshot({ prefix: "xyz" }));
   call.resolve({ text: '{"suggestion":"cd"}' });
   await flush();
@@ -336,7 +329,7 @@ test("an incompatible reply yields none/prefix-mismatch and needsRequest for the
 
 test("an exact completed candidate marks the draft complete and stops auto requests", async () => {
   const controller = new PredictionController({ generate: () => Promise.resolve(text("abc")) });
-  await controller.request(snapshot(), "src-1");
+  await controller.request(snapshot());
   await flush();
   assert.equal(controller.state.status, "ready");
   assert.equal(controller.state.suggestion, "abc");
@@ -356,7 +349,7 @@ test("a cached scope is projected again after switching away and back", async ()
     },
   });
 
-  await controller.request(snapshot({ prefix: "ab" }), "src-1");
+  await controller.request(snapshot({ prefix: "ab" }));
   await flush();
   assert.equal(controller.state.suggestion, "cd");
 
@@ -380,9 +373,9 @@ test("automatic=false blocks automatic requests but manual still works", async (
       return Promise.resolve(text("manual"));
     },
   });
-  assert.equal(await controller.request(snapshot(), "src-1"), false);
+  assert.equal(await controller.request(snapshot()), false);
   assert.equal(calls, 0);
-  assert.equal(await controller.request(snapshot(), "src-1", { manual: true }), true);
+  assert.equal(await controller.request(snapshot(), { manual: true }), true);
   await flush();
   assert.equal(calls, 1);
   assert.equal(controller.state.suggestion, "manual");
@@ -396,8 +389,8 @@ test("automatic requests dedupe semantically by scope+prefix, not by source id",
       return Promise.resolve(text("x"));
     },
   });
-  assert.equal(await controller.request(snapshot(), "src-1"), true);
-  assert.equal(await controller.request(snapshot(), "src-2"), false);
+  assert.equal(await controller.request(snapshot()), true);
+  assert.equal(await controller.request(snapshot()), false);
   await flush();
   assert.equal(calls, 1);
 });
@@ -410,12 +403,12 @@ test("manual retry recovers after a null automatic attempt", async () => {
       return calls === 1 ? Promise.resolve(text(null)) : Promise.resolve(text("retry ok"));
     },
   });
-  await controller.request(snapshot(), "src-1");
+  await controller.request(snapshot());
   await flush();
   assert.equal(controller.state.status, "none");
   assert.equal(controller.needsRequest, false);
 
-  assert.equal(await controller.request(snapshot(), "src-1", { manual: true }), true);
+  assert.equal(await controller.request(snapshot(), { manual: true }), true);
   await flush();
   assert.equal(controller.state.status, "ready");
   assert.equal(controller.state.suggestion, "retry ok");
@@ -424,8 +417,8 @@ test("manual retry recovers after a null automatic attempt", async () => {
 test("manual request is rejected while another request is in flight", async () => {
   const call = deferred();
   const controller = new PredictionController({ generate: () => call.promise });
-  await controller.request(snapshot({ prefix: "ab" }), "src-1");
-  assert.equal(await controller.request(snapshot({ prefix: "ab" }), "src-1", { manual: true }), false);
+  await controller.request(snapshot({ prefix: "ab" }));
+  assert.equal(await controller.request(snapshot({ prefix: "ab" }), { manual: true }), false);
   controller.dispose();
   call.resolve(text("x"));
   await flush();
@@ -439,17 +432,17 @@ test("dismiss hides, blocks auto repeat and allows an explicit manual retry", as
       return Promise.resolve(text("next"));
     },
   });
-  await controller.request(snapshot(), "src-1");
+  await controller.request(snapshot());
   await flush();
   assert.equal(controller.state.status, "ready");
 
   controller.dismiss();
   assert.equal(controller.state.status, "dismissed");
   assert.equal(controller.needsRequest, false);
-  assert.equal(await controller.request(snapshot(), "src-1"), false);
+  assert.equal(await controller.request(snapshot()), false);
   assert.equal(calls, 1);
 
-  assert.equal(await controller.request(snapshot(), "src-1", { manual: true }), true);
+  assert.equal(await controller.request(snapshot(), { manual: true }), true);
   await flush();
   assert.equal(controller.state.status, "ready");
   assert.equal(calls, 2);
@@ -459,7 +452,7 @@ test("dismiss hides, blocks auto repeat and allows an explicit manual retry", as
 
 test("a session change cancels in-flight work and ignores the late reply", async () => {
   const first = deferred();
-  let signal;
+  let signal: AbortSignal | undefined;
   const controller = new PredictionController({
     generate: (_, options) => {
       signal = options.signal;
@@ -467,11 +460,11 @@ test("a session change cancels in-flight work and ignores the late reply", async
     },
   });
 
-  await controller.request(snapshot(), "src-1");
+  await controller.request(snapshot());
   assert.equal(controller.state.status, "loading");
 
   controller.update(snapshot({ sessionID: "s2", editor: { id: "editor-2" } }));
-  assert.equal(signal.aborted, true);
+  assert.equal(signal?.aborted, true);
   assert.equal(controller.state.status, "idle");
   assert.equal(controller.diagnostics.cancelled, 1);
 
@@ -483,7 +476,7 @@ test("a session change cancels in-flight work and ignores the late reply", async
 
 test("a model change cancels in-flight work and ignores the late reply", async () => {
   const first = deferred();
-  let signal;
+  let signal: AbortSignal | undefined;
   const controller = new PredictionController({
     generate: (_, options) => {
       signal = options.signal;
@@ -491,9 +484,9 @@ test("a model change cancels in-flight work and ignores the late reply", async (
     },
   });
 
-  await controller.request(snapshot(), "src-1");
+  await controller.request(snapshot());
   controller.update(snapshot({ model: { providerID: "p", id: "m2" } }));
-  assert.equal(signal.aborted, true);
+  assert.equal(signal?.aborted, true);
 
   first.resolve(text("stale"));
   await flush();
@@ -504,7 +497,7 @@ test("a model change cancels in-flight work and ignores the late reply", async (
 test("an editor swap within the same scope does not cancel the in-flight request", async () => {
   const call = deferred();
   const controller = new PredictionController({ generate: () => call.promise });
-  await controller.request(snapshot({ prefix: "ab" }), "src-1");
+  await controller.request(snapshot({ prefix: "ab" }));
   controller.update(snapshot({ prefix: "ab", editor: { id: "editor-2" } }));
   assert.equal(controller.state.status, "loading");
   call.resolve({ text: '{"suggestion":"c"}' });
@@ -515,7 +508,7 @@ test("an editor swap within the same scope does not cancel the in-flight request
 
 test("a temporary blur keeps the same-scope candidate and restores it on focus", async () => {
   const call = deferred();
-  let signal;
+  let signal: AbortSignal | undefined;
   const controller = new PredictionController({
     generate: (_, options) => {
       signal = options.signal;
@@ -523,9 +516,9 @@ test("a temporary blur keeps the same-scope candidate and restores it on focus",
     },
   });
 
-  await controller.request(snapshot({ prefix: "ab" }), "src-1");
+  await controller.request(snapshot({ prefix: "ab" }));
   controller.update(snapshot({ prefix: "ab", presentable: false }));
-  assert.equal(signal.aborted, false);
+  assert.equal(signal?.aborted, false);
 
   call.resolve({ text: '{"suggestion":"c"}' });
   await flush();
@@ -541,7 +534,7 @@ test("a superseded failure never surfaces as an error", async () => {
   const first = deferred();
   const controller = new PredictionController({ generate: () => first.promise });
 
-  await controller.request(snapshot(), "src-1");
+  await controller.request(snapshot());
   controller.update(snapshot({ sessionID: "s2", editor: { id: "e2" } }));
   first.reject(new Error("late failure for s1"));
   await flush();
@@ -559,14 +552,14 @@ test("invalidate clears the active scope cache and attempts and cancels work", a
       return Promise.resolve({ text: '{"suggestion":"cd"}' });
     },
   });
-  await controller.request(snapshot({ prefix: "ab" }), "src-1");
+  await controller.request(snapshot({ prefix: "ab" }));
   await flush();
   assert.equal(controller.state.status, "ready");
 
   controller.invalidate();
   assert.equal(controller.state.status, "idle");
   assert.equal(controller.needsRequest, true);
-  assert.equal(await controller.request(snapshot({ prefix: "ab" }), "src-2"), true);
+  assert.equal(await controller.request(snapshot({ prefix: "ab" })), true);
   await flush();
   assert.equal(calls, 2);
 });
@@ -578,7 +571,7 @@ test("cache LRU keeps at most maxContexts scopes", async () => {
   });
 
   for (const sessionID of ["s1", "s2", "s3"]) {
-    await controller.request(snapshot({ sessionID }), `src-${sessionID}`);
+    await controller.request(snapshot({ sessionID }));
     await flush(2);
   }
 
@@ -598,7 +591,7 @@ test("attempt memory is bounded to 200 raw prefixes per scope", async () => {
   });
 
   for (let i = 0; i <= 200; i += 1) {
-    assert.equal(await controller.request(snapshot({ prefix: `p${i}` }), `src-${i}`), true, `p${i}`);
+    assert.equal(await controller.request(snapshot({ prefix: `p${i}` })), true, `p${i}`);
     await flush(2);
   }
   assert.equal(calls, 201);
@@ -613,7 +606,7 @@ test("diagnostics expose counters only, never prediction text", async () => {
   const controller = new PredictionController({
     generate: () => Promise.resolve(text("secret-suggestion")),
   });
-  await controller.request(snapshot({ prefix: "draft-secret" }), "src-1");
+  await controller.request(snapshot({ prefix: "draft-secret" }));
   await flush();
 
   const diagnostics = controller.diagnostics;
@@ -633,7 +626,7 @@ test("diagnostics expose counters only, never prediction text", async () => {
 // --- timeouts, failures and disposal --------------------------------------
 
 test("timeout sets a distinct generic error state and aborts the signal", async () => {
-  let signal;
+  let signal: AbortSignal | undefined;
   const controller = new PredictionController({
     timeoutMs: 10,
     generate: (_, options) => {
@@ -642,15 +635,15 @@ test("timeout sets a distinct generic error state and aborts the signal", async 
     },
   });
 
-  await controller.request(snapshot(), "src-1");
+  await controller.request(snapshot());
   assert.equal(controller.state.status, "loading");
   await delay(40);
 
   assert.equal(controller.state.status, "error");
-  assert.match(controller.state.error, /timed out/);
+  assert.match(controller.state.error ?? "", /timed out/);
   assert.equal(controller.state.reason, "request-timeout");
   assert.equal(controller.state.suggestion, undefined);
-  assert.equal(signal.aborted, true);
+  assert.equal(signal?.aborted, true);
   assert.equal(controller.diagnostics.errors, 1);
 });
 
@@ -658,10 +651,10 @@ test("timeout resolves cleanly even when generate ignores the AbortSignal", asyn
   const call = deferred();
   const controller = new PredictionController({ timeoutMs: 10, generate: () => call.promise });
 
-  await controller.request(snapshot(), "src-1");
+  await controller.request(snapshot());
   await delay(40);
   assert.equal(controller.state.status, "error");
-  assert.match(controller.state.error, /timed out/);
+  assert.match(controller.state.error ?? "", /timed out/);
   assert.equal(controller.state.reason, "request-timeout");
 
   call.resolve(text("too late"));
@@ -678,24 +671,24 @@ test("timeout is still reported as timeout when the client rejects immediately o
         signal.addEventListener("abort", () => reject(new Error("client aborted")), { once: true });
       }),
   });
-  await controller.request(snapshot(), "timeout-abort");
+  await controller.request(snapshot());
   await delay(40);
   assert.equal(controller.state.status, "error");
-  assert.match(controller.state.error, /timed out/);
+  assert.match(controller.state.error ?? "", /timed out/);
   assert.equal(controller.state.reason, "request-timeout");
 });
 
 test("a failed generation and an unparsable response produce the generic error", async () => {
   const failing = new PredictionController({ generate: () => Promise.reject(new Error("provider secret 500")) });
-  await failing.request(snapshot(), "src-1");
+  await failing.request(snapshot());
   await flush();
   assert.equal(failing.state.status, "error");
   assert.equal(failing.state.error, "Prediction request failed.");
   assert.equal(failing.state.reason, "request-failed");
-  assert.ok(!failing.state.error.includes("secret"));
+  assert.ok(!failing.state.error?.includes("secret"));
 
   const unparsable = new PredictionController({ generate: () => Promise.resolve({ text: "not json at all" }) });
-  await unparsable.request(snapshot(), "src-1");
+  await unparsable.request(snapshot());
   await flush();
   assert.equal(unparsable.state.status, "error");
   assert.equal(unparsable.state.error, "The model returned an invalid completion.");
@@ -709,7 +702,7 @@ test("cached request failures retain their sanitized reason when switching sessi
     },
   });
   try {
-    await controller.request(snapshot(), "cached-failure");
+    await controller.request(snapshot());
     await flush();
     controller.update(snapshot({ sessionID: "s2" }));
     assert.equal(controller.state.status, "idle");
@@ -727,49 +720,49 @@ test("a suffix that repeats the whole draft becomes a generic error without leak
   const controller = new PredictionController({
     generate: () => Promise.resolve({ text: JSON.stringify({ suggestion: "Мой черновик" }) }),
   });
-  await controller.request(snapshot({ prefix: "Мой" }), "src-1");
+  await controller.request(snapshot({ prefix: "Мой" }));
   await flush();
   assert.equal(controller.state.status, "error");
   assert.equal(controller.state.error, "The model returned an invalid completion.");
   assert.equal(controller.state.reason, "repeated-draft");
-  assert.ok(!controller.state.error.includes("черновик"));
+  assert.ok(!controller.state.error?.includes("черновик"));
   assert.equal(controller.state.prefix, "Мой");
 });
 
 test("no unhandled rejections from failure, timeout and superseded failures", async () => {
-  const seen = [];
-  const onUnhandled = (reason) => seen.push(reason);
+  const seen: unknown[] = [];
+  const onUnhandled = (reason: unknown) => seen.push(reason);
   process.on("unhandledRejection", onUnhandled);
 
   try {
     const failing = new PredictionController({ generate: () => Promise.reject(new Error("boom")) });
-    await failing.request(snapshot(), "a");
+    await failing.request(snapshot());
     await flush();
 
     const ignored = deferred();
     const timingOut = new PredictionController({ timeoutMs: 10, generate: () => ignored.promise });
-    await timingOut.request(snapshot(), "b");
+    await timingOut.request(snapshot());
     await delay(40);
     ignored.reject(new Error("late rejection after timeout"));
 
     const superseded = deferred();
     const switching = new PredictionController({ generate: () => superseded.promise });
-    await switching.request(snapshot(), "c");
+    await switching.request(snapshot());
     switching.update(snapshot({ sessionID: "s2", editor: { id: "e2" } }));
     superseded.reject(new Error("late superseded rejection"));
 
     await flush();
     await delay(20);
   } finally {
-    process.off("unhandledRejection", onUnhandled);
+    (process as NodeJS.EventEmitter).off("unhandledRejection", onUnhandled);
   }
 
   assert.deepEqual(seen, []);
 });
 
 test("a throwing or rejecting onChange never breaks the controller", async () => {
-  const seen = [];
-  const onUnhandled = (reason) => seen.push(reason);
+  const seen: unknown[] = [];
+  const onUnhandled = (reason: unknown) => seen.push(reason);
   process.on("unhandledRejection", onUnhandled);
 
   try {
@@ -781,7 +774,7 @@ test("a throwing or rejecting onChange never breaks the controller", async () =>
         throw new Error("sync subscriber");
       },
     });
-    await controller.request(snapshot(), "a");
+    await controller.request(snapshot());
     await flush();
     assert.ok(calls > 0);
 
@@ -793,7 +786,7 @@ test("a throwing or rejecting onChange never breaks the controller", async () =>
     await flush();
     await delay(20);
   } finally {
-    process.off("unhandledRejection", onUnhandled);
+    (process as NodeJS.EventEmitter).off("unhandledRejection", onUnhandled);
   }
 
   assert.deepEqual(seen, []);
@@ -808,14 +801,14 @@ test("dispose stops onChange callbacks even when state would change", async () =
     },
   });
 
-  await controller.request(snapshot(), "src-1");
+  await controller.request(snapshot());
   await flush();
   const before = changes;
   assert.ok(before > 0);
 
   controller.dispose();
   controller.update(snapshot());
-  await controller.request(snapshot(), "src-2", { manual: true });
+  await controller.request(snapshot(), { manual: true });
   controller.dismiss();
   await flush();
 
