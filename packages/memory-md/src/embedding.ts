@@ -1,4 +1,4 @@
-import { pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
+import { env, pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -10,6 +10,7 @@ export const EMBEDDING_MODEL_ID = "Snowflake/snowflake-arctic-embed-m-v2.0";
 export const EMBEDDING_VERSION = "snowflake-arctic-embed-m-v2.0-fp32-cls-v1";
 
 const EMBEDDING_DTYPE = "fp32";
+const RETRY_AFTER_MS = 30_000;
 const QUERY_PREFIX = "query: ";
 
 type EmbeddingTask = "search_document" | "search_query";
@@ -18,25 +19,14 @@ let embedder: FeatureExtractionPipeline | null = null;
 let initPromise: Promise<void> | null = null;
 
 function getModelCachePath(): string {
-  const pluginDir = path.dirname(path.dirname(import.meta.dirname));
-  return path.join(
-    pluginDir,
-    "node_modules",
-    "@huggingface",
-    "transformers",
-    ".cache",
-    ...EMBEDDING_MODEL_ID.split("/"),
-  );
+  if (!env.cacheDir) throw new Error("The embedding model has no cache folder.");
+  return path.join(env.cacheDir, ...EMBEDDING_MODEL_ID.split("/"));
 }
 
-function isModelCacheValid(): boolean {
-  const modelPath = path.join(getModelCachePath(), "onnx", "model.onnx");
-
-  if (!fs.existsSync(modelPath)) {
-    return false;
-  }
-
-  return fs.statSync(modelPath).size >= 1000000;
+// An empty or barely started model file. A missing one is left alone: another process may be downloading it.
+function isModelCacheBroken(): boolean {
+  const model = fs.statSync(path.join(getModelCachePath(), "onnx", "model.onnx"), { throwIfNoEntry: false });
+  return model !== undefined && model.size < 1_000_000;
 }
 
 function clearModelCache(): void {
@@ -56,7 +46,7 @@ async function initEmbedder(): Promise<void> {
 
       while (retries <= maxRetries) {
         try {
-          if (!isModelCacheValid()) {
+          if (isModelCacheBroken()) {
             clearModelCache();
           }
 
@@ -79,7 +69,7 @@ async function initEmbedder(): Promise<void> {
             if (retries > maxRetries) {
               throw new Error(
                 `Failed to load embedding model after ${maxRetries} retries. ` +
-                  `Model cache may be corrupted. Try: rm -rf node_modules/@huggingface/transformers/.cache`,
+                  `Model cache may be corrupted. Try deleting ${getModelCachePath()}`,
               );
             }
             continue;
@@ -88,14 +78,10 @@ async function initEmbedder(): Promise<void> {
         }
       }
     })();
+    // Let a later call retry, but not every queued file: each attempt can restart a 1.2 GB download.
+    initPromise.catch(() => setTimeout(() => (initPromise = null), RETRY_AFTER_MS).unref());
   }
-  try {
-    await initPromise;
-  } catch (err) {
-    // Reset so the next call retries instead of replaying this rejection.
-    initPromise = null;
-    throw err;
-  }
+  await initPromise;
 }
 
 async function getEmbedder(): Promise<FeatureExtractionPipeline> {
