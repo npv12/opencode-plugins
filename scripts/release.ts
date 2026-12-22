@@ -119,6 +119,7 @@ for (const release of releases) {
     if (ci && !release.from) throw new Error(`not on npm yet: run \`bun run release ${release.dir}\` once locally`);
     const after = before.replace(/("version":\s*)"[^"]*"/, `$1"${release.to}"`);
     const pinned = after.replace(/"([^"]+)": "workspace:\*"/g, (_, name: string) => {
+      if (failed.includes(name)) throw new Error(`${name} was not published`);
       const version = versions.get(name);
       if (!version) throw new Error(`${name} is not on npm yet`);
       return `"${name}": "${version}"`;
@@ -138,7 +139,6 @@ for (const release of releases) {
     done.push(release);
   } catch (error) {
     await writeFile(manifest, before);
-    versions.set(release.name, release.from);
     failed.push(release.name);
     console.error(`${release.name} was not published: ${error instanceof Error ? error.message : error}`);
   }

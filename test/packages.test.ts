@@ -49,11 +49,17 @@ test.each(readdirSync(join(root, "packages")))("%s follows the shared convention
     expect(Object.keys(manifest.dependencies).filter((name) => name.startsWith("@npv12/"))).toEqual(
       others.map((name) => `@npv12/opencode-${name}`),
     );
-    const index = await Bun.file(join(path, "src/index.ts")).text();
-    const tui = await Bun.file(join(path, "src/tui.ts")).text();
     for (const name of others) {
-      const used = `${index}${tui}`.includes(`"@npv12/opencode-${name}`);
-      expect(used, `${name} is missing from the bundle`).toBe(true);
+      const member: Manifest = await Bun.file(join(root, "packages", name, "package.json")).json();
+      // context-sidebar, links and recap only have a server part so that OpenCode loads their terminal part.
+      const placeholder = ["context-sidebar", "links", "recap"].includes(name);
+      for (const [key, file, id] of [
+        [".", "src/index.ts", member.name],
+        ["./tui", "src/tui.ts", `${member.name}/tui`],
+      ] as const) {
+        if (!member.exports[key] || (key === "." && placeholder)) continue;
+        expect(await Bun.file(join(path, file)).text()).toContain(`"${id}"`);
+      }
     }
   }
   expect(has("README.md")).toBe(true);
