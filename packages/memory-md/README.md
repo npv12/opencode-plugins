@@ -86,7 +86,7 @@ memory --action list
 
 ## Context Injection
 
-The following files are **automatically injected** into every system prompt:
+The following files are **automatically added** to every session's instructions, for every provider and in subagents. Edits to them reach a running session with its next prompt:
 
 | File           | Auto-Injected | Access Method                                                                          |
 | -------------- | ------------- | -------------------------------------------------------------------------------------- |

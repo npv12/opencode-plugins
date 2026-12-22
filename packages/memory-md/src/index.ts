@@ -51,18 +51,21 @@ export default Plugin.define({
       return MEMORY_AWARENESS_INSTRUCTIONS;
     };
 
-    await ctx.session.hook(
-      "context",
-      async (event: { system: Array<unknown>; messages: unknown[]; tools: Record<string, unknown> }) => {
+    // Session instructions reach every provider. claude-agent ignores `event.system` changes from the "context" hook.
+    await ctx.session.hook("prompt", async ({ sessionID }) => {
+      try {
         const memoryContext = buildContext();
         if (!memoryContext) return;
-        const instructions = getMemoryInstructions();
-        event.system.push({
-          type: "text",
-          text: `${memoryContext}${instructions}`,
+        await ctx.session.instructions.entry.put({
+          sessionID,
+          key: "memory",
+          value: `${memoryContext}${getMemoryInstructions()}`,
         });
-      },
-    );
+      } catch (err) {
+        // An error thrown here would stop the prompt from being sent.
+        console.error("[memory] Failed to add memory to the session instructions:", (err as Error).message);
+      }
+    });
 
     await ctx.tool.transform((tools) => {
       tools.add({
