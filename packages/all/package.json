@@ -31,6 +31,7 @@
     "test": "bun test --conditions=browser --preload @opentui/solid/preload"
   },
   "dependencies": {
+    "@npv12/opencode-btw": "workspace:*",
     "@npv12/opencode-context-sidebar": "workspace:*",
     "@npv12/opencode-ghost": "workspace:*",
     "@npv12/opencode-links": "workspace:*",

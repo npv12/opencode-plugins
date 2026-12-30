@@ -21,8 +21,9 @@
     },
     "packages/all": {
       "name": "@npv12/opencode-all",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
+        "@npv12/opencode-btw": "workspace:*",
         "@npv12/opencode-context-sidebar": "workspace:*",
         "@npv12/opencode-ghost": "workspace:*",
         "@npv12/opencode-links": "workspace:*",
@@ -40,9 +41,21 @@
         "solid-js": "catalog:peer",
       },
     },
+    "packages/btw": {
+      "name": "@npv12/opencode-btw",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode/plugin": "catalog:",
+      },
+      "peerDependencies": {
+        "@opentui/core": "catalog:peer",
+        "@opentui/solid": "catalog:peer",
+        "solid-js": "catalog:peer",
+      },
+    },
     "packages/context-sidebar": {
       "name": "@npv12/opencode-context-sidebar",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "dependencies": {
         "@opencode/plugin": "catalog:",
       },
@@ -54,7 +67,7 @@
     },
     "packages/ghost": {
       "name": "@npv12/opencode-ghost",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "dependencies": {
         "@opencode/plugin": "catalog:",
       },
@@ -66,7 +79,7 @@
     },
     "packages/links": {
       "name": "@npv12/opencode-links",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "dependencies": {
         "@opencode/plugin": "catalog:",
       },
@@ -78,7 +91,7 @@
     },
     "packages/memory-md": {
       "name": "@npv12/opencode-memory-md",
-      "version": "2.0.9",
+      "version": "2.0.10",
       "dependencies": {
         "@huggingface/transformers": "4.0.0-next.4",
         "@opencode/plugin": "catalog:",
@@ -106,7 +119,7 @@
     },
     "packages/quick-quote": {
       "name": "@npv12/opencode-quick-quote",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@opencode/plugin": "catalog:",
         "marked": "17.0.1",
@@ -119,7 +132,7 @@
     },
     "packages/recap": {
       "name": "@npv12/opencode-recap",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "dependencies": {
         "@opencode/plugin": "catalog:",
       },
@@ -131,7 +144,7 @@
     },
     "packages/tps": {
       "name": "@npv12/opencode-tps",
-      "version": "2.1.0",
+      "version": "2.1.1",
       "dependencies": {
         "@opencode/plugin": "catalog:",
       },
@@ -383,6 +396,8 @@
     "@npmcli/run-script": ["@npmcli/run-script@10.0.4", "", { "dependencies": { "@npmcli/node-gyp": "^5.0.0", "@npmcli/package-json": "^7.0.0", "@npmcli/promise-spawn": "^9.0.0", "node-gyp": "^12.1.0", "proc-log": "^6.0.0" } }, "sha512-mGUWr1uMnf0le2TwfOZY4SFxZGXGfm4Jtay/nwAa2FLNAKXUoUwaGwBMNH36UHPtinWfTSJ3nqFQr0091CxVGg=="],
 
     "@npv12/opencode-all": ["@npv12/opencode-all@workspace:packages/all"],
+
+    "@npv12/opencode-btw": ["@npv12/opencode-btw@workspace:packages/btw"],
 
     "@npv12/opencode-context-sidebar": ["@npv12/opencode-context-sidebar@workspace:packages/context-sidebar"],
 

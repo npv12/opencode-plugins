@@ -51,8 +51,8 @@ test.each(readdirSync(join(root, "packages")))("%s follows the shared convention
     );
     for (const name of others) {
       const member: Manifest = await Bun.file(join(root, "packages", name, "package.json")).json();
-      // context-sidebar, links and recap only have a server part so that OpenCode loads their terminal part.
-      const placeholder = ["context-sidebar", "links", "recap"].includes(name);
+      // btw, context-sidebar, links and recap only have a server part so that OpenCode loads their terminal part.
+      const placeholder = ["btw", "context-sidebar", "links", "recap"].includes(name);
       for (const [key, file, id] of [
         [".", "src/index.ts", member.name],
         ["./tui", "src/tui.ts", `${member.name}/tui`],
