@@ -1,6 +1,6 @@
 {
   "name": "@npv12/opencode-memory-md",
-  "version": "2.0.10",
+  "version": "3.0.0",
   "description": "Markdown memory plugin for OpenCode with in-memory SQLite FTS5 search",
   "keywords": [
     "opencode",
