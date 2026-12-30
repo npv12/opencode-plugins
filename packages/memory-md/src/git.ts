@@ -1,50 +1,28 @@
+/** Every change to memory becomes a commit, so any of them can be undone. */
 import { execFile } from "node:child_process";
-import * as fs from "node:fs";
-import * as path from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
-import { getMemoryDir } from "./config";
+const run = promisify(execFile);
+const ATTEMPTS = 5;
 
-const execFileAsync = promisify(execFile);
-
-async function runGit(memoryDir: string, args: string[]): Promise<string> {
-  const result = await execFileAsync("git", args, { cwd: memoryDir });
-  return result.stdout;
-}
-
-export async function ensureGitRepo(): Promise<void> {
-  const memoryDir = getMemoryDir();
-  const gitDir = path.join(memoryDir, ".git");
-
-  if (!fs.existsSync(gitDir)) {
+/** Commits one file and leaves other edits in the folder alone. Returns what went wrong, if anything. */
+export async function commit(dir: string, file: string, message: string): Promise<string | undefined> {
+  const git = (...args: string[]) => run("git", args, { cwd: dir });
+  for (let attempt = 1; ; attempt++) {
     try {
-      await runGit(memoryDir, ["init"]);
-      await runGit(memoryDir, ["config", "user.name", "OpenCode Memory"]);
-      await runGit(memoryDir, ["config", "user.email", "memory@opencode.local"]);
-    } catch (err) {
-      console.error(`[git] Failed to initialize repo: ${(err as Error).message}`);
-    }
-  }
-}
-
-export async function gitCommit(operation: string): Promise<void> {
-  const memoryDir = getMemoryDir();
-
-  await ensureGitRepo();
-
-  try {
-    await runGit(memoryDir, ["add", "."]);
-    const status = await runGit(memoryDir, ["status", "--porcelain"]);
-
-    if (!status.trim()) {
-      return;
-    }
-
-    await runGit(memoryDir, ["commit", "-m", operation]);
-  } catch (err) {
-    const errorMessage = (err as Error).message;
-    if (!errorMessage.includes("nothing to commit")) {
-      console.error(`[git] Commit failed: ${errorMessage}`);
+      if (!existsSync(join(dir, ".git"))) await git("init");
+      await git("add", "--", file);
+      if ((await git("status", "--porcelain", "--", file)).stdout.trim()) {
+        await git("commit", "-m", message, "--", file);
+      }
+      return undefined;
+    } catch (error) {
+      // Usually another session is committing. If it took this change along, the next attempt finds nothing to do.
+      if (attempt === ATTEMPTS) return String((error as { stderr?: string }).stderr || error).trim();
+      await sleep(100 * attempt);
     }
   }
 }

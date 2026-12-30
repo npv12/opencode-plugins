@@ -1,12 +1,13 @@
 {
   "name": "@npv12/opencode-memory-md",
   "version": "2.0.10",
-  "description": "Simple markdown-based memory plugin for OpenCode",
+  "description": "Markdown memory plugin for OpenCode with in-memory SQLite FTS5 search",
   "keywords": [
     "opencode",
     "plugin",
     "memory",
-    "markdown"
+    "markdown",
+    "fts5"
   ],
   "author": "npv12",
   "license": "MIT",
@@ -31,9 +32,7 @@
     "test": "bun test --conditions=browser --preload @opentui/solid/preload"
   },
   "dependencies": {
-    "@opencode/plugin": "catalog:",
-    "@huggingface/transformers": "4.0.0-next.4",
-    "vectra": "^0.12.3"
+    "@opencode/plugin": "catalog:"
   },
   "engines": {
     "opencode": ">=2.0.0"

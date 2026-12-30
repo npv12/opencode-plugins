@@ -1,12 +1,10 @@
 # @npv12/opencode-memory-md
 
-Simple markdown-based memory plugin for OpenCode.
-
-> **Attribution**: This project is a fork of [@zhafron/opencode-memory-md](https://github.com/tickernelz/opencode-memory-md). Thank you to the original author for the excellent foundation.
+Markdown memory plugin for OpenCode with zero-dependency in-memory SQLite FTS5 search, outline/entry reading for long files, and automatic per-change Git commits.
 
 ## Installation
 
-Add to your OpenCode configuration at `~/.config/opencode/opencode.json`:
+Add to `~/.config/opencode/opencode.jsonc`:
 
 ```json
 {
@@ -14,94 +12,32 @@ Add to your OpenCode configuration at `~/.config/opencode/opencode.json`:
 }
 ```
 
-## Memory Files
+Or enable it via `@npv12/opencode-all`.
 
-| File                       | Purpose                                                          |
-| -------------------------- | ---------------------------------------------------------------- |
-| `MEMORY.md`                | Long-term memory (crucial facts, decisions, preferences)         |
-| `IDENTITY.md`              | AI identity (name, persona, behavioral rules)                    |
-| `USER.md`                  | User profile (name, preferences, context)                        |
-| `daily/YYYY-MM-DD.md`      | Daily logs (day-to-day activities)                               |
-| `project/{folder-name}.md` | Project knowledge: features, capabilities, patterns, conventions |
-| `BOOTSTRAP.md`             | First run setup instructions (deleted after setup)               |
+## Tool: `memory`
 
-### Project Memory
+| Action   | Does                                                                                                                                                     |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search` | Finds entries in daily logs and project files by words (`bm25` + 1.5× recency boost), optionally scoped to `period` (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) |
+| `read`   | Reads a file; long files return an outline and accept `entry` (timestamp or heading) to read one part                                                    |
+| `update` | Appends timestamped `content` (default), or with `append: false` replaces exact `oldString` with `newString`                                             |
 
-Project memory automatically tracks knowledge about the current project:
+`type` selects which file: `daily`, `project`, `user`, or `memory`. `IDENTITY.md` is read-only.
 
-- **Features**: What the project does, main capabilities
-- **Conventions**: Coding standards, patterns specific to this project
-- **Gotchas**: Common mistakes, project-specific pitfalls
-- **Decisions**: Why certain approaches were chosen
+## Files
 
-Location: `~/.config/opencode/memory/project/{current-folder-name}.md`
+Stored in `~/.config/opencode/memory` on macOS/Linux (`%APPDATA%/opencode/memory` on Windows), or override with `OPENCODE_MEMORY_DIR` / plugin option `memoryDir`:
 
-The name comes from the session's working directory, so one server hosting sessions for several repositories writes one file per repository. Pass `projectName` to `read`, `write`, `edit` or `delete` to target a file explicitly. The server process's own working directory is only a fallback.
+| File                  | Holds                                                                        | In every session     |
+| --------------------- | ---------------------------------------------------------------------------- | -------------------- |
+| `MEMORY.md`           | Broad, long-lived principles                                                 | Yes                  |
+| `USER.md`             | Who the user is and what they prefer                                         | Yes                  |
+| `IDENTITY.md`         | Who the agent is                                                             | Yes                  |
+| `project/<name>.md`   | Lasting knowledge about one project (resolved from Git repo root / worktree) | No, searched or read |
+| `daily/YYYY-MM-DD.md` | Log of work done                                                             | No, searched or read |
 
-**Note**: Project memory is NOT automatically injected. Use `memory --action read --target project` or `memory --action search --query <keywords>` to access it.
+Entries start with `<!-- YYYY-MM-DD HH:MM:SS -->`. Every change commits only the modified file to Git.
 
-## Storage Location
+## Search
 
-- **macOS/Linux**: `~/.config/opencode/memory/`
-- **Windows**: `%APPDATA%/opencode/memory/`
-
-## Embedding Model
-
-The plugin uses `Snowflake/snowflake-arctic-embed-m-v2.0` in FP32 mode. Queries use the model's `query: ` prefix and CLS pooling; documents are embedded without a prefix. After upgrading from the previous model, run `memory --action reindex` once to replace vectors created with the previous embedding contract.
-
-## Tool: memory
-
-**Actions:**
-
-| Action   | Description                                                                     | Parameters                                       |
-| -------- | ------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `read`   | Read memory file                                                                | `target`: memory, identity, user, daily, project |
-| `write`  | Write to memory file                                                            | `target`, `content`, `mode`: append/overwrite    |
-| `edit`   | Edit specific part of file (not daily)                                          | `target`, `oldString`, `newString`               |
-| `search` | Search memory files; `period` limits results to daily logs from that year/month | `query`, `max_results`, `period` (optional)      |
-| `list`   | List all files                                                                  | -                                                |
-
-**Examples:**
-
-```bash
-memory --action read --target memory
-memory --action write --target memory --content "Remember to use PostgreSQL for all projects"
-memory --action write --target identity --content "- **Name**: Jarvis" --mode overwrite
-memory --action write --target daily --content "Fixed critical bug in auth module"
-memory --action edit --target memory --oldString "Project: Auth Service" --newString "Project: Payment Service"
-memory --action search --query "PostgreSQL"
-memory --action list
-```
-
-## First Run Flow
-
-**Important:** First setup must be done in OpenCode **build mode** (not plan mode). AI cannot write files in plan mode.
-
-1. Plugin detects no MEMORY.md exists
-2. Creates BOOTSTRAP.md with setup instructions
-3. AI reads BOOTSTRAP.md and asks user questions interactively
-4. AI writes to MEMORY.md, IDENTITY.md, USER.md
-5. AI deletes BOOTSTRAP.md
-6. Setup complete
-
-## Context Injection
-
-The following files are **automatically added** to every session's instructions, for every provider and in subagents. Edits to them reach a running session with its next prompt:
-
-| File           | Auto-Injected | Access Method                                                                          |
-| -------------- | ------------- | -------------------------------------------------------------------------------------- |
-| `MEMORY.md`    | ✅ Yes        | Always available                                                                       |
-| `IDENTITY.md`  | ✅ Yes        | Always available                                                                       |
-| `USER.md`      | ✅ Yes        | Always available                                                                       |
-| `daily/*.md`   | ❌ No         | Use `memory --action read --target daily`                                              |
-| `project/*.md` | ❌ No         | Use `memory --action read --target project` or `memory --action search --query <text>` |
-
-**Why this distinction?**
-
-- **Global files** (MEMORY, IDENTITY, USER) are small, always relevant, and needed for consistent behavior
-- **Daily logs** are temporal and large - query only when needed
-- **Project memory** is searchable and should be queried explicitly to keep prompts focused
-
-## License
-
-MIT
+Uses Bun's built-in SQLite FTS5 (`unicode61` tokenizer, `bm25` ranking) with a recency boost up to 1.5×. The index is built lazily in memory and tracks file `mtime:size` changes — nothing is written to disk and no embedding model is downloaded or loaded.
