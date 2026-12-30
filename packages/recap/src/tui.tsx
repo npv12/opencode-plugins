@@ -14,8 +14,9 @@
 
 import type { Plugin } from "@opencode/plugin/tui";
 import { parseColor, RGBA, TextAttributes, type TextRenderable } from "@opentui/core";
+import { useKeyboard } from "@opentui/solid";
 import { setTimeout as delay } from "node:timers/promises";
-import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 
 // Kept inline: the TUI hot-reloader cache-busts only the entry file, so a
 // separate module could load stale after edits.
@@ -76,6 +77,8 @@ const RECAP_PROMPT = [
 const COLLAPSED_RECAP_LINES = 3;
 const SHIMMER_FRAME_MS = 90;
 const SHIMMER_HALF_WIDTH = 3;
+// Nerd Font Octicons chevron (nf-oct-chevron_right).
+export const ICON_CHEVRON_RIGHT = "\uF460";
 
 /** Blends two theme colors; a shimmer only needs enough steps to read as motion. */
 function mixColor(from: RGBA, to: RGBA, amount: number): RGBA {
@@ -410,6 +413,13 @@ async function generateWithRecapModel(
   }
 }
 
+const MAX_HISTORY_ENTRIES = 50;
+
+export type RecapHistoryEntry = {
+  text: string;
+  at: number;
+};
+
 type Recap = {
   text?: string;
   loading?: boolean;
@@ -420,7 +430,12 @@ type RecapState = {
   sessions: Record<string, Recap>;
 };
 
+type RecapHistoryState = {
+  sessions: Record<string, RecapHistoryEntry[]>;
+};
+
 type Update = (mutate: (draft: RecapState) => void) => void;
+type UpdateHistory = (mutate: (draft: RecapHistoryState) => void) => Promise<void>;
 
 /**
  * Last-summarized position, persisted across restarts. `part` is optional so
@@ -435,12 +450,95 @@ type UpdateHandled = (mutate: (draft: HandledState) => void) => Promise<void>;
 const anchorOf = (entry?: HandledEntry): Position | undefined =>
   entry ? { id: entry.messageID, part: entry.part ?? Number.MAX_SAFE_INTEGER, offsets: entry.offsets } : undefined;
 
+function formatRecapTime(at: number, now = Date.now()): string {
+  const date = new Date(at);
+  const current = new Date(now);
+  const sameDay =
+    date.getFullYear() === current.getFullYear() &&
+    date.getMonth() === current.getMonth() &&
+    date.getDate() === current.getDate();
+  const time = date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+  if (sameDay) return time;
+  const day = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `${day} ${time}`;
+}
+
+export function RecapHistoryModal(props: { context: Plugin.Context; entries: readonly RecapHistoryEntry[] }) {
+  const theme = () => props.context.theme;
+  const [closeHovered, setCloseHovered] = createSignal(false);
+  const ordered = createMemo(() => [...props.entries].reverse());
+
+  onMount(() => {
+    props.context.ui.dialog.set({ size: "large", centered: true });
+  });
+
+  useKeyboard((event) => {
+    if (event.name === "escape") {
+      event.preventDefault();
+      props.context.ui.dialog.clear();
+    }
+  });
+
+  return (
+    <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1} gap={1} width="100%">
+      <box flexDirection="row" justifyContent="space-between" gap={2} width="100%">
+        <text
+          fg={theme().text.base}
+          attributes={TextAttributes.BOLD}
+          flexGrow={1}
+          flexShrink={1}
+          minWidth={0}
+          wrapMode="none"
+          truncate
+        >
+          {`Recap history (${ordered().length})`}
+        </text>
+        <text
+          flexShrink={0}
+          fg={closeHovered() ? theme().text.base : theme().text.muted}
+          selectable={false}
+          onMouseOver={() => setCloseHovered(true)}
+          onMouseOut={() => setCloseHovered(false)}
+          onMouseUp={(event) => {
+            if (event.button === 0) props.context.ui.dialog.clear();
+          }}
+        >
+          esc
+        </text>
+      </box>
+      <Show
+        when={ordered().length > 0}
+        fallback={<text fg={theme().text.muted}>No recaps recorded for this session yet.</text>}
+      >
+        <scrollbox maxHeight={20} width="100%">
+          <box flexDirection="column" gap={1} width="100%" paddingRight={1}>
+            <For each={ordered()}>
+              {(entry) => (
+                <box flexDirection="column" width="100%">
+                  <text fg={theme().text.base} attributes={TextAttributes.BOLD}>
+                    {formatRecapTime(entry.at)}
+                  </text>
+                  <text fg={theme().text.muted} wrapMode="word">
+                    {entry.text}
+                  </text>
+                </box>
+              )}
+            </For>
+          </box>
+        </scrollbox>
+      </Show>
+    </box>
+  );
+}
+
 export function Controller(props: {
   context: Plugin.Context;
   state: RecapState;
   update: Update;
   handled: HandledState;
   updateHandled: UpdateHandled;
+  history?: RecapHistoryState;
+  updateHistory?: UpdateHistory;
 }) {
   const model = recapModel(props.context.options);
   // Mount time separates this run's work from the history it inherited.
@@ -578,6 +676,15 @@ export function Controller(props: {
       // The panel is committed before the anchor is written: the anchor retires
       // its window, so it must only ever be written for a recap that was shown.
       setRecap(sessionID, { text: result.text, loading: false });
+      if (props.updateHistory) {
+        const at = Date.now();
+        await props.updateHistory((draft) => {
+          const list = draft.sessions[sessionID] ?? [];
+          list.push({ text: result.text, at });
+          if (list.length > MAX_HISTORY_ENTRIES) list.splice(0, list.length - MAX_HISTORY_ENTRIES);
+          draft.sessions[sessionID] = list;
+        });
+      }
       if (result.through) {
         await props.updateHandled((draft) => {
           draft.sessions[sessionID] = {
@@ -641,6 +748,19 @@ export function Controller(props: {
           },
         },
         {
+          id: "session.recap.history",
+          title: "Show recap history",
+          description: "Open a modal showing all previous recaps for this session",
+          group: "Session",
+          palette: true,
+          enabled: Boolean(sessionID && (props.history?.sessions[sessionID]?.length ?? 0) > 0),
+          run: () => {
+            if (!sessionID) return;
+            const entries = props.history?.sessions[sessionID] ?? [];
+            props.context.ui.dialog.show(() => <RecapHistoryModal context={props.context} entries={entries} />);
+          },
+        },
+        {
           id: "session.recap.dismiss",
           title: "Dismiss session recap",
           group: "Session",
@@ -678,16 +798,31 @@ export function Controller(props: {
   return null;
 }
 
-export function View(props: { context: Plugin.Context; recap?: Recap }) {
+export function View(props: {
+  context: Plugin.Context;
+  recap?: Recap;
+  history?: readonly RecapHistoryEntry[];
+  onOpenHistory?: () => void;
+}) {
   const [expanded, setExpanded] = createSignal(false);
   const [lines, setLines] = createSignal(0);
   const [hovered, setHovered] = createSignal(false);
+  const [historyHovered, setHistoryHovered] = createSignal(false);
   let body: TextRenderable | undefined;
 
   const measure = () => {
     if (body && !body.isDestroyed) setLines(body.virtualLineCount);
   };
   const overflowing = () => lines() > COLLAPSED_RECAP_LINES;
+  const hasHistory = () => (props.history?.length ?? 0) > 0;
+  const openHistory = () => {
+    if (props.onOpenHistory) {
+      props.onOpenHistory();
+      return;
+    }
+    const entries = props.history ?? [];
+    props.context.ui.dialog.show(() => <RecapHistoryModal context={props.context} entries={entries} />);
+  };
 
   createEffect(() => {
     props.recap?.text;
@@ -696,13 +831,28 @@ export function View(props: { context: Plugin.Context; recap?: Recap }) {
 
   return (
     <box width="100%" paddingRight={1} paddingBottom={1}>
-      <ShimmerText
-        text="Recap"
-        active={props.recap?.loading === true}
-        color={props.context.theme.text.base}
-        dim={props.context.theme.text.muted}
-        onClick={() => props.context.keymap.dispatch("session.recap")}
-      />
+      <box flexDirection="row" justifyContent="space-between" width="100%">
+        <ShimmerText
+          text="Recap"
+          active={props.recap?.loading === true}
+          color={props.context.theme.text.base}
+          dim={props.context.theme.text.muted}
+          onClick={() => props.context.keymap.dispatch("session.recap")}
+        />
+        <Show when={hasHistory()}>
+          <text
+            fg={historyHovered() ? props.context.theme.text.base : props.context.theme.text.muted}
+            selectable={false}
+            onMouseOver={() => setHistoryHovered(true)}
+            onMouseOut={() => setHistoryHovered(false)}
+            onMouseUp={(event) => {
+              if (event.button === 0) openHistory();
+            }}
+          >
+            {` ${ICON_CHEVRON_RIGHT}`}
+          </text>
+        </Show>
+      </box>
       <box paddingLeft={1}>
         <Show when={props.recap?.text} fallback={<text fg={props.context.theme.text.muted}>Nothing yet</text>}>
           <box
@@ -758,15 +908,28 @@ export default {
     const [handled, updateHandled] = context.storage.store("recap-handled-v4", {
       initial: { sessions: {} as Record<string, HandledEntry> },
     });
+    const [history, updateHistory] = context.storage.store("recap-history-v1", {
+      initial: { sessions: {} as Record<string, RecapHistoryEntry[]> },
+    });
     const disposeApp = context.ui.slot({
       append: "app",
       render: () => (
-        <Controller context={context} state={state} update={update} handled={handled} updateHandled={updateHandled} />
+        <Controller
+          context={context}
+          state={state}
+          update={update}
+          handled={handled}
+          updateHandled={updateHandled}
+          history={history}
+          updateHistory={updateHistory}
+        />
       ),
     });
     const disposeSidebar = context.ui.slot({
       append: "sidebar.content",
-      render: (props) => <View context={context} recap={state.sessions[props.sessionID]} />,
+      render: (props) => (
+        <View context={context} recap={state.sessions[props.sessionID]} history={history.sessions[props.sessionID]} />
+      ),
     });
     return () => {
       disposeApp();

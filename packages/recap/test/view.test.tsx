@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { RGBA } from "@opentui/core";
 import { testRender } from "@opentui/solid";
 import type { Plugin } from "@opencode/plugin/tui";
-import { View } from "../src/tui";
+import { ICON_CHEVRON_RIGHT, View } from "../src/tui";
 
 const context = {
   theme: {
@@ -59,6 +59,37 @@ test("short recaps have no show more row", async () => {
   try {
     await setup.renderOnce();
     expect(setup.captureCharFrame()).not.toContain("show more");
+  } finally {
+    setup.renderer.destroy();
+  }
+});
+
+test("shows > button when recap history exists and opens history modal on click", async () => {
+  let opened = false;
+  const history = [
+    { text: "First recap summary.", at: Date.now() - 120_000 },
+    { text: "Second recap summary.", at: Date.now() - 30_000 },
+  ];
+  const setup = await testRender(
+    () => (
+      <View
+        context={context}
+        recap={{ text: "Second recap summary." }}
+        history={history}
+        onOpenHistory={() => {
+          opened = true;
+        }}
+      />
+    ),
+    { width: 40, height: 16 },
+  );
+  try {
+    await setup.renderOnce();
+    const header = setup.captureCharFrame().split("\n")[0]!;
+    expect(header).toContain("Recap");
+    expect(header).toContain(ICON_CHEVRON_RIGHT);
+    await setup.mockMouse.click(header.lastIndexOf(ICON_CHEVRON_RIGHT), 0);
+    expect(opened).toBe(true);
   } finally {
     setup.renderer.destroy();
   }
